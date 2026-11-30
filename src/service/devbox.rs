@@ -220,9 +220,7 @@ impl Service {
 }
 
 fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
-    let tmp = path.with_extension("tmp");
-    fs::write(&tmp, text)?;
-    fs::rename(&tmp, path)
+    crate::uq_fs::write_atomic(path, text.as_bytes())
 }
 
 #[cfg(test)]

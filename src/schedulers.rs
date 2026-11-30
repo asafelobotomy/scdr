@@ -4,7 +4,6 @@
 
 use crate::config::policy::MODES;
 use serde::Serialize;
-use std::path::Path;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct SchedulerInfo {
@@ -52,8 +51,8 @@ fn from_loader(supported: Vec<(String, Vec<u32>)>) -> Vec<SchedulerInfo> {
 
 /// Whether an executable of this name is in `$PATH` (or /usr/bin).
 pub fn on_path(bin: &str) -> bool {
-    let path = std::env::var_os("PATH").unwrap_or_else(|| "/usr/local/bin:/usr/bin".into());
-    std::env::split_paths(&path).any(|dir| dir.join(bin).is_file()) || Path::new("/usr/bin").join(bin).is_file()
+    // A service can run without PATH: the usual folders still count then.
+    crate::uq_fs::on_path(bin) || crate::uq_fs::find_on_path_in(bin, std::ffi::OsStr::new("/usr/local/bin:/usr/bin")).is_some()
 }
 
 fn describe(name: &str) -> Option<&'static str> {
