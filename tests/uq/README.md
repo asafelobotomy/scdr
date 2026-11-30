@@ -10,8 +10,9 @@
   CI runs it (the `uq` job); `tst_components.qml` checks the stub itself.
 - `install_test.sh`: the package installs exactly the page's files.
 
-`FakeContext.qml`, `stub/` and `tst_components.qml` are copied from uQ's
-`templates/settings-page-tests/` at uQ commit fc7ab68 (uq_api 3). Refresh them when moving to a newer uQ.
+`FakeContext.qml`, `stub/`, `tst_components.qml`, `load-logic.mjs` and `toml-lite.mjs` are uQ's kit
+uq-pagetest, unchanged, at the version pinned in `uq/native.toml` (`scripts/check-uq-native.sh` checks it;
+`--sync UQ_DIR` updates it).
 Nothing here is installed.
 
 ---

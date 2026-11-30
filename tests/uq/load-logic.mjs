@@ -1,30 +1,35 @@
-// Loads the page's `.pragma library` scripts (uq/pages/scdr/*.js) into plain Node contexts.
-// Each file gets its own context, as in QML; `.import "logic.js" as Logic` becomes a `Logic`
-// global holding logic.js's context.
+// uq-pagetest 1.0.0
+// Loads a page's logic.js for Node tests. logic.js starts `.pragma library` and makes no Qt
+// calls, so dropping the `.pragma` line leaves plain JavaScript. It runs as the body of a function
+// (same realm as the tests, so results compare with deepEqual) and the top-level `function` and
+// `var` names are the API it returns. `.import "other.js" as Other` lines (a page's logic split
+// over several files) load that file the same way, once, and pass it in as `Other`.
+//
+//   const Logic = loadLogic(new URL("../../uq/pages/myapp/logic.js", import.meta.url));
+//
+// `file` is a path or a file: URL.
 import { readFileSync } from "node:fs";
-import vm from "node:vm";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const here = fileURLToPath(new URL(".", import.meta.url));
-export const pageDir = `${here}../../uq/pages/scdr/`;
-export const logicPath = `${pageDir}logic.js`;
+const IMPORT = /^\s*\.import\s+"([^"]+\.js)"\s+as\s+([A-Za-z_$][\w$]*)\s*;?\s*$/;
 
-function load(name, globals) {
-  const path = `${pageDir}${name}`;
-  const source = readFileSync(path, "utf8")
+export function loadLogic(file, cache = new Map()) {
+  const full = file instanceof URL || /^file:/.test(String(file)) ? fileURLToPath(file) : resolve(file);
+  if (cache.has(full)) return cache.get(full);
+  const imports = [];
+  const source = readFileSync(full, "utf8")
     .split("\n")
-    .filter((line) => !/^\s*\.(pragma|import)\b/.test(line))
+    .filter((line) => {
+      const m = IMPORT.exec(line);
+      if (m) imports.push({ file: join(dirname(full), m[1]), name: m[2] });
+      return !/^\s*\.(pragma|import)\b/.test(line);
+    })
     .join("\n");
-  const context = vm.createContext({ ...globals });
-  vm.runInContext(source, context, { filename: path });
-  return context;
-}
-
-export function loadLogic() {
-  return load("logic.js", {});
-}
-
-// Another script of the page, with logic.js as its `Logic`.
-export function loadScript(name, logic = loadLogic()) {
-  return load(name, { Logic: logic });
+  const names = [...source.matchAll(/^(?:function\s+([A-Za-z_$][\w$]*)|var\s+([A-Za-z_$][\w$]*))/gm)].map((m) => m[1] ?? m[2]);
+  const api = {};
+  cache.set(full, api);
+  const deps = imports.map((i) => loadLogic(i.file, cache));
+  const run = new Function(...imports.map((i) => i.name), `${source}\nreturn { ${names.join(", ")} };`);
+  return Object.assign(api, run(...deps));
 }

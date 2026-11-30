@@ -9,3 +9,7 @@ sources = ["src"]
 [uq-loc]
 version = "1.0.0"
 files = ["scripts/check-loc.sh"]
+
+[uq-pagetest]
+version = "1.0.0"
+dir = "tests/uq"

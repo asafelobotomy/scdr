@@ -3,13 +3,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { loadLogic, loadScript, pageDir } from "./load-logic.mjs";
+import { fileURLToPath } from "node:url";
+import { loadLogic } from "./load-logic.mjs";
 
-const L = loadLogic();
-const S = loadScript("schedulers.js", L);
-const P = loadScript("profiles.js", L);
-const R = loadScript("rules.js", L);
-const W = loadScript("words.js", L);
+const pageDir = fileURLToPath(new URL("../../uq/pages/scdr/", import.meta.url));
+// One cache, so every script's `Logic` is the same logic.js as `L`.
+const scripts = new Map();
+const loadScript = (name) => loadLogic(`${pageDir}${name}`, scripts);
+const L = loadScript("logic.js");
+const S = loadScript("schedulers.js");
+const P = loadScript("profiles.js");
+const R = loadScript("rules.js");
+const W = loadScript("words.js");
 const plain = (v) => JSON.parse(JSON.stringify(v));
 const fixture = readFileSync(new URL("./fixtures/settings.json", import.meta.url), "utf8");
 const settings = () => L.parseSettings(fixture);
