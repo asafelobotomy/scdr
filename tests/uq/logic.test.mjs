@@ -1,12 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { loadLogic, loadScript } from "./load-logic.mjs";
+import { fileURLToPath } from "node:url";
+import { loadLogic } from "./load-logic.mjs";
 
-const L = loadLogic();
-const W = loadScript("words.js", L);
-const S = loadScript("schedulers.js", L);
-const R = loadScript("rules.js", L);
+const pageDir = fileURLToPath(new URL("../../uq/pages/scdr/", import.meta.url));
+// One cache, so every script's `Logic` is the same logic.js as `L`.
+const scripts = new Map();
+const loadScript = (name) => loadLogic(`${pageDir}${name}`, scripts);
+const L = loadScript("logic.js");
+const W = loadScript("words.js");
+const S = loadScript("schedulers.js");
+const R = loadScript("rules.js");
 const dir = new URL("../../uq/pages/scdr/", import.meta.url);
 const fixture = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
 const manifest = readFileSync(new URL("page.toml", dir), "utf8");
