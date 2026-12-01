@@ -10,6 +10,10 @@ sources = ["src"]
 version = "1.0.0"
 files = ["scripts/check-loc.sh"]
 
+[uq-fs]
+version = "1.0.0"
+files = ["src/uq_fs.rs"]
+
 [uq-pagetest]
 version = "1.0.0"
 dir = "tests/uq"
