@@ -3,7 +3,7 @@
 //! Explain, Status, Processes, Settings and the `State` property return
 //! JSON (see `explain`, `service::control` and `config::layer`); the format
 //! may still change before 1.0. Reading is open to everyone. Reload, Pause,
-//! Resume, SetRoleEnabled, SetSettings, TryScheduler and EndSchedulerTrial
+//! Resume, SetRoleEnabled, SetSettings, SetAppProfile, TryScheduler and EndSchedulerTrial
 //! need root or the polkit action `org.scdr.control`. The
 //! Set* methods come from each user's session agent; scdrd asks the bus for
 //! the caller's uid and only accepts that user's processes.
@@ -166,6 +166,28 @@ impl Daemon {
         self.service.lock().unwrap().reload(config);
         tracing::info!("settings saved from the widget: {summary}");
         Ok(summary)
+    }
+
+    /// Gives the program `name` the profile `profile` with a plain rule in the settings layer,
+    /// or removes that rule when `profile` is "" (see `config::app_rule`). Same checks and
+    /// reload as SetSettings; uQ Tasks' Priority dialog calls it.
+    async fn set_app_profile(
+        &self,
+        name: String,
+        profile: String,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] conn: &zbus::Connection,
+    ) -> zbus::fdo::Result<String> {
+        authorize(&header, conn).await?;
+        let failed = |e: String| zbus::fdo::Error::Failed(e);
+        let layer = self.paths.layer_document().map_err(|e| failed(e.to_string()))?;
+        let doc = crate::config::app_rule::with_app_profile(&layer, &name, Some(profile.as_str()).filter(|p| !p.is_empty()))
+            .map_err(zbus::fdo::Error::InvalidArgs)?;
+        let config = self.paths.write_layer(&doc).map_err(|e| failed(e.to_string()))?;
+        self.service.lock().unwrap().reload(config);
+        let what = if profile.is_empty() { "scdr decides".to_owned() } else { profile };
+        tracing::info!("{name}: {what}, from SetAppProfile");
+        Ok(what)
     }
 
     /// Runs `scheduler` ("bpfland:gaming", or "eevdf" for none) until
@@ -349,6 +371,7 @@ pub trait Daemon1 {
     fn set_role_enabled(&self, role: &str, enabled: bool) -> zbus::Result<()>;
     fn settings(&self) -> zbus::Result<String>;
     fn set_settings(&self, json: &str) -> zbus::Result<String>;
+    fn set_app_profile(&self, name: &str, profile: &str) -> zbus::Result<String>;
     #[zbus(property)]
     fn state(&self) -> zbus::Result<String>;
     #[zbus(property)]

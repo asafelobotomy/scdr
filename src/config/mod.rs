@@ -14,6 +14,7 @@
 
 pub mod layer;
 pub mod edit;
+pub mod app_rule;
 pub(crate) mod policy;
 mod profile;
 mod roles;

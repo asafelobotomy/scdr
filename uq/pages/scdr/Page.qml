@@ -65,6 +65,13 @@ SettingsPage {
         };
     }
 
+    // uQ Tasks, when installed: "Show in uQ Tasks" on the running and boosted apps.
+    property bool tasksApp: false
+    function showInTasks(pid) {
+        if (page.ctx)
+            page.ctx.command.run("tasks-show", [String(pid)], () => {});
+    }
+
     function colorOf(key, fallback) {
         const c = page.ctx && page.ctx.theme && page.ctx.theme.colors;
         return (c && c[key]) || fallback;
@@ -163,6 +170,7 @@ SettingsPage {
         page.ctx.command.watch("state", page.live(page.onState));
         page.ctx.command.watch("agent-state", page.live(page.onAgent));
         page.ctx.command.watch("config", page.live(page.onConfig));
+        page.ctx.command.run("tasks-here", [], page.live(r => { page.tasksApp = r.code === 0; }));
         page.ctx.dbus.call("Settings", [], page.live(page.onSettings));
         page.readStatus();
     }

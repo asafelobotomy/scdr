@@ -100,6 +100,12 @@ ColumnLayout {
             }
             QQC2.Button {
                 flat: true
+                text: "Show in uQ Tasks"
+                visible: section.host.tasksApp
+                onClicked: section.host.showInTasks(line.modelData.pid)
+            }
+            QQC2.Button {
+                flat: true
                 text: "Explain"
                 visible: section.explainer !== null
                 enabled: section.host.ready

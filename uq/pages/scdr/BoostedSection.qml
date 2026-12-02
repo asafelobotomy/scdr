@@ -57,6 +57,12 @@ ColumnLayout {
                     Layout.fillWidth: true
                 }
             }
+            QQC2.Button {
+                flat: true
+                text: "Show in uQ Tasks"
+                visible: section.host.tasksApp
+                onClicked: section.host.showInTasks(line.modelData.pid)
+            }
         }
     }
     UqLabel {

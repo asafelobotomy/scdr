@@ -128,6 +128,13 @@ Item {
             write("Pause", [], "pause", { kind: "pause" });
     }
 
+    // uQ Tasks, when installed: opened at the scheduler or at one process.
+    property bool tasksApp: false
+    function openTasks(what) {
+        ctx.command.run("tasks-show", [String(what)], function () {});
+        ctx.closePopup();
+    }
+
     function setRole(role, on) {
         write("SetRoleEnabled", [role, on], "role:" + role, { kind: "role", role: role, enabled: on });
     }
@@ -139,6 +146,8 @@ Item {
         });
         if (onScreen)
             refresh();
+        if (ctx.command)
+            ctx.command.run("tasks-here", [], function (r) { root.tasksApp = r.code === 0; });
     }
 
     onOnScreenChanged: {

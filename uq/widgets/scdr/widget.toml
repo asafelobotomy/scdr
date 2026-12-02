@@ -22,3 +22,19 @@ interface = "org.scdr.Daemon1"
 methods = ["Pause", "Resume", "SetRoleEnabled"]
 properties = ["State", "Samples"]
 bus = "system"
+
+# uQ Tasks, when it is installed: the popup's "uQ Tasks" opens it at the scheduler, and a boosted
+# app opens it at that process. `uqtasks show` hands over and returns at once; `--version` only
+# says whether uQ Tasks is there (a missing program is an error, and the button stays hidden).
+[[command]]
+id = "tasks-here"
+argv = ["/usr/bin/uqtasks", "--version"]
+output = "text"
+timeout_ms = 3000
+
+[[command]]
+id = "tasks-show"
+argv = ["/usr/bin/uqtasks", "show"]
+output = "text"
+timeout_ms = 15000
+args = [{ name = "what", pattern = '^([1-9][0-9]{0,8}|scheduler)$' }]
