@@ -153,7 +153,10 @@ Its Configure dialog edits a settings layer, `/var/lib/scdr/settings.toml`
 (`config::layer`), in the config file's own schema: `Settings()` returns the
 layer and the merged files below it as JSON (so a page can show what a
 setting falls back to), and `SetSettings(json)` validates the new layer on top
-of those files before writing it and reloading. Keeping it in the state
+of those files before writing it and reloading. `SetAppProfile(name, profile)` edits just
+the plain `{profile, name}` rule for one program in that layer (an empty
+profile removes it, letting scdr decide); uQ Tasks uses it for its Priority
+dialog and falls back to `SetSettings` on older scdr. Keeping it in the state
 directory leaves `ProtectSystem=strict` intact and admin files untouched.
 `TryScheduler`/`EndSchedulerTrial` run a scheduler without saving it; the
 policy treats it as a hand pick until the trial ends. Installing schedulers is

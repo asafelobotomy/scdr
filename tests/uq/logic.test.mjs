@@ -268,7 +268,7 @@ test("patterns_match_manifest", () => {
   // Only the settings files, the importers' previews take arguments; each pattern must start with
   // ^ and end with $ (uQ refuses others), and let through what the page sends but nothing hostile.
   const withArgs = commands().filter((c) => c.hasArgs).map((c) => c.id);
-  assert.deepEqual(withArgs, ["config-set", "config-unset", "preview-import-ananicy", "preview-import-system76"]);
+  assert.deepEqual(withArgs, ["tasks-show", "config-set", "config-unset", "preview-import-ananicy", "preview-import-system76"]);
   for (const c of commands()) for (const p of c.patterns) assert.ok(p.startsWith("^") && p.endsWith("$"), `${c.id}: ${p}`);
   const by = Object.fromEntries(commands().map((c) => [c.id, c]));
   const key = new RegExp(by["config-set"].args[0].pattern);
@@ -280,6 +280,10 @@ test("patterns_match_manifest", () => {
   for (const bad of ["-1", "--x", "a\nb", "x".repeat(401), ""]) assert.ok(!value.test(bad), JSON.stringify(bad).slice(0, 20));
   for (const ok of ["/etc/ananicy.d", "/home/me/my rules/a.kdl"]) assert.ok(path.test(ok), ok);
   for (const bad of ["rules.d", "-x", "/a\nb", "/".repeat(402)]) assert.ok(!path.test(bad), JSON.stringify(bad).slice(0, 20));
+  // uQ Tasks is only ever shown a process ID.
+  const pid = new RegExp(by["tasks-show"].args[0].pattern);
+  assert.ok(pid.test("1234"));
+  for (const bad of ["0", "-1", "12a", "scheduler", "1".repeat(10)]) assert.ok(!pid.test(bad), bad);
   // The keys the page may set are exactly the Preferences rows.
   assert.equal(by["config-unset"].args[0].pattern, by["config-set"].args[0].pattern);
 });
@@ -332,9 +336,10 @@ test("dbus_writes_allowlisted", () => {
   assert.deepEqual([...methods].sort(), [...reads, ...writes].sort());
   assert.deepEqual(Object.keys(timeouts).sort(), [...writes].sort());
   for (const w of writes) assert.equal(timeouts[w], 120000, w);
-  // Only the page's own commands run: reads, the follow-focus and start switches, the scheduler
-  // installer with its previews, Pause, the settings files, the benchmark and the importers.
-  assert.deepEqual(commands().map((c) => c.id), ["state", "agent-state", "agent-on", "agent-off", "daemon-why", "start",
+  // Only the page's own commands run: uQ Tasks (when installed), reads, the follow-focus and
+  // start switches, the scheduler installer with its previews, Pause, the settings files, the
+  // benchmark and the importers.
+  assert.deepEqual(commands().map((c) => c.id), ["tasks-here", "tasks-show", "state", "agent-state", "agent-on", "agent-off", "daemon-why", "start",
     "installer-which", "installer-install", "installer-update", "installer-git",
     "preview-installer-install", "preview-installer-update", "preview-installer-git",
     "preview-pause", "pause", "config", "config-set", "config-unset", "preview-config-reset", "config-reset",

@@ -75,6 +75,16 @@ Item {
             }
         }
         PillButton {
+            objectName: "tasks"
+            ctx: details.c
+            anchors.right: pauseButton.left
+            anchors.rightMargin: 6
+            anchors.verticalCenter: parent.verticalCenter
+            visible: details.w !== null && details.w.tasksApp
+            text: "uQ Tasks"
+            onClicked: details.w.openTasks("scheduler")
+        }
+        PillButton {
             id: pauseButton
             objectName: "pause"
             ctx: details.c
@@ -241,6 +251,13 @@ Item {
             ctx: details.c
             width: details.width
             text: L.boostedLine(modelData)
+            // With uQ Tasks, a click shows the process there.
+            MouseArea {
+                anchors.fill: parent
+                enabled: details.w !== null && details.w.tasksApp && (modelData.pids || []).length > 0
+                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                onClicked: details.w.openTasks(modelData.pids[0])
+            }
         }
     }
     Caption {
