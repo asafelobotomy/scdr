@@ -154,3 +154,14 @@ jobs:
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag "${flags[@]}" \
             --title "scdr $VERSION" --notes-file release/notes.md \
             "release/dist/scdr-$VERSION.tar.gz" "release/dist/scdr-$VERSION.tar.gz.sha256"
+
+  # scdr-bin and scx-devbox-bin: this release prebuilt for the AUR, from the `aur` artifact
+  # (aur-bin.yml).
+  bin:
+    needs: [build, release]
+    permissions:
+      contents: write
+    uses: ./.github/workflows/aur-bin.yml
+    with:
+      tag: ${{ github.ref_name }}
+      artifact: aur
