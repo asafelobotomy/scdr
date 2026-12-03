@@ -20,10 +20,18 @@ $(BUILD)/latbench: tools/latbench.c | $(BUILD)
 $(BUILD):
 	mkdir -p $@
 
-# CO-RE: the types come from the build machine's kernel, and libbpf relocates
-# field offsets for the kernel it loads on. Needs a sched_ext kernel to build.
+# CO-RE: the types come from a sched_ext kernel's BTF, and libbpf relocates
+# field offsets for the kernel it loads on. The running kernel's when it has
+# sched_ext, else the newest installed Arch kernel headers' vmlinux (a build
+# machine or container: linux-headers ships it), so the prebuilt scdr-bin can
+# be built anywhere.
+HAS_SCX = $(BPFTOOL) btf dump file $(1) format c 2>/dev/null | grep -q 'struct sched_ext_ops {'
+VMLINUX_BTF ?= $(shell if $(call HAS_SCX,/sys/kernel/btf/vmlinux); then echo /sys/kernel/btf/vmlinux; \
+	else for f in $$(ls -1 /usr/lib/modules/*/build/vmlinux 2>/dev/null | sort -V -r); do \
+	if $(call HAS_SCX,$$f); then echo $$f; exit 0; fi; done; echo /sys/kernel/btf/vmlinux; fi)
+
 $(BUILD)/vmlinux.h: | $(BUILD)
-	$(BPFTOOL) btf dump file /sys/kernel/btf/vmlinux format c > $@
+	$(BPFTOOL) btf dump file $(VMLINUX_BTF) format c > $@
 
 $(BUILD)/devbox.bpf.o: src/devbox.bpf.c $(wildcard src/devbox*.h) $(BUILD)/vmlinux.h
 	$(CLANG) $(BPF_CFLAGS) -c $< -o $@
