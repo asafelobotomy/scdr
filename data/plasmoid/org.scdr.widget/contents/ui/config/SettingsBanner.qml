@@ -4,6 +4,7 @@
 import QtQuick
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
+import ".."
 
 ColumnLayout {
     id: banner
@@ -25,6 +26,7 @@ ColumnLayout {
         type: Kirigami.MessageType.Error
         visible: banner.store.error !== ""
         text: banner.store.error
+        actions: [UqCopyAction { copyText: banner.store.error }]
     }
     Kirigami.InlineMessage {
         Layout.fillWidth: true
