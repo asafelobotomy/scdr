@@ -232,7 +232,7 @@ PlasmoidItem {
                     PlasmaComponents3.ToolTip.text: root.paused
                         ? i18n("Resume: apply priorities again")
                         : i18n("Pause: restore every priority, weight and scheduler scdr changed")
-                    PlasmaComponents3.ToolTip.visible: hovered
+                    QQC2.ToolTip.visible: hovered
                 }
                 PlasmaComponents3.ToolButton {
                     icon.name: "configure"
@@ -240,7 +240,7 @@ PlasmoidItem {
                     display: QQC2.AbstractButton.IconOnly
                     onClicked: Plasmoid.internalAction("configure").trigger()
                     PlasmaComponents3.ToolTip.text: i18n("Schedulers, pressure, roles, profiles and rules")
-                    PlasmaComponents3.ToolTip.visible: hovered
+                    QQC2.ToolTip.visible: hovered
                 }
             }
         }
@@ -328,7 +328,7 @@ PlasmoidItem {
                               ? i18n("%1 ×%2 — %3", modelData.name, modelData.pids.length, modelData.profile)
                               : i18n("%1 — %2", modelData.name, modelData.profile)
                         PlasmaComponents3.ToolTip.text: i18n("%1 (pids %2)", modelData.why, modelData.pids.join(", "))
-                        PlasmaComponents3.ToolTip.visible: hovered
+                        QQC2.ToolTip.visible: hovered
                     }
                     PlasmaExtras.PlaceholderMessage {
                         anchors.centerIn: parent
@@ -339,12 +339,21 @@ PlasmoidItem {
                 }
             }
 
-            PlasmaComponents3.Label {
+            RowLayout {
                 Layout.fillWidth: true
                 visible: root.lastError !== ""
-                wrapMode: Text.WordWrap
-                color: Kirigami.Theme.negativeTextColor
-                text: root.lastError
+                PlasmaComponents3.Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: Kirigami.Theme.negativeTextColor
+                    text: root.lastError
+                }
+                PlasmaComponents3.ToolButton {
+                    display: QQC2.AbstractButton.IconOnly
+                    action: UqCopyAction { copyText: root.lastError }
+                    QQC2.ToolTip.text: action.text
+                    QQC2.ToolTip.visible: hovered
+                }
             }
         }
     }
