@@ -20,5 +20,25 @@ Nice=-5
 RuntimeDirectory=scx_devbox
 RuntimeDirectoryMode=0755
 
+# The sandbox. The loader is root and loads a BPF scheduler, so it keeps the capabilities
+# that needs and loses the rest of the machine: the file system is read-only for it apart
+# from /run/scx_devbox, home folders and the network are not there, and it can't gain
+# privileges or load kernel modules. It reads /sys/kernel/sched_ext, /sys/fs/cgroup and
+# scdr's hints in /run/scdr.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectHostname=yes
+ProtectClock=yes
+ProtectKernelModules=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+CapabilityBoundingSet=CAP_BPF CAP_PERFMON CAP_SYS_ADMIN CAP_SYS_NICE CAP_SYS_RESOURCE CAP_DAC_READ_SEARCH
+
 [Install]
 WantedBy=multi-user.target
