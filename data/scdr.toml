@@ -77,7 +77,8 @@ launchers = [
 # foreground, background.
 #   foreground  processes in the focused window's app (its app.slice unit)
 #   audio       processes with a running PipeWire audio stream
-#   game        processes registered with GameMode
+#   game        processes registered with GameMode, and what they start
+#               (Wine, Proton or an emulator under a registered launcher)
 #   background  processes in apps that aren't focused, only while CPU
 #               pressure is above [pressure] high (until it drops below low)
 # [roles.power.<power-profiles-daemon profile>] overrides them; "" = off.

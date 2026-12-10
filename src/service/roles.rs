@@ -85,7 +85,10 @@ impl Service {
         let pids = owned_pids(uid, pids);
         let session = self.session(uid, sender);
         let old = std::mem::replace(&mut session.games, pids.clone());
-        self.reevaluate(changed(&old, &pids));
+        let roots = changed(&old, &pids);
+        let mut affected = self.descendants(&roots);
+        affected.extend(roots);
+        self.reevaluate(affected);
         Ok(())
     }
 
@@ -101,7 +104,8 @@ impl Service {
         };
         tracing::info!("session agent {sender} (uid {}) went away", s.uid);
         self.write_hints();
-        let mut affected: Vec<u32> = s.audio.into_keys().chain(s.games.into_keys()).collect();
+        let games: Vec<u32> = s.games.into_keys().collect();
+        let mut affected: Vec<u32> = s.audio.into_keys().chain(self.descendants(&games)).chain(games).collect();
         if let Some((cgroup, _)) = s.foreground {
             affected.extend(cgroup_pids(&cgroup));
         }
@@ -146,7 +150,7 @@ impl Service {
         });
         let active = |role: Role| -> bool {
             match role {
-                Role::Game => sessions.iter().any(|s| s.games.get(&info.pid) == Some(&info.start_time)),
+                Role::Game => self.in_game(&sessions, info),
                 Role::Audio => sessions.iter().any(|s| s.audio.get(&info.pid) == Some(&info.start_time)),
                 // Left to scx_devbox while it takes hints (see `devbox`).
                 Role::Foreground => focused && !self.devbox_hints,
@@ -171,6 +175,47 @@ impl Service {
             conditions: format!("{role}: {}", role.describe()),
         };
         Some((rule, profile))
+    }
+
+    /// Whether a process is a registered game or runs under one: a game
+    /// started through a wrapper (Wine, Proton, Flatpak, an emulator
+    /// frontend) is registered once, and its whole tree plays.
+    fn in_game(&self, sessions: &[&Session], info: &ProcInfo) -> bool {
+        let is_game = |pid: u32, start: u64| sessions.iter().any(|s| s.games.get(&pid) == Some(&start));
+        if is_game(info.pid, info.start_time) {
+            return true;
+        }
+        let mut pid = info.ppid;
+        for _ in 0..GAME_DEPTH {
+            let Some(e) = self.procs.get(&pid).filter(|_| pid > 1) else {
+                return false;
+            };
+            if is_game(pid, e.start_time) {
+                return true;
+            }
+            pid = e.ppid;
+        }
+        false
+    }
+
+    /// Tracked processes with one of `roots` among their ancestors.
+    fn descendants(&self, roots: &[u32]) -> Vec<u32> {
+        if roots.is_empty() {
+            return Vec::new();
+        }
+        let under = |mut pid: u32| {
+            for _ in 0..GAME_DEPTH {
+                let Some(e) = self.procs.get(&pid).filter(|_| pid > 1) else {
+                    return false;
+                };
+                if roots.contains(&e.ppid) {
+                    return true;
+                }
+                pid = e.ppid;
+            }
+            false
+        };
+        self.procs.keys().copied().filter(|&pid| under(pid)).collect()
     }
 
     pub fn sessions_report(&self) -> Vec<SessionReport> {
@@ -200,7 +245,9 @@ impl Service {
     pub(super) fn role_pids(&self) -> Vec<u32> {
         let mut pids = Vec::new();
         for s in self.sessions.values() {
-            pids.extend(s.audio.keys().chain(s.games.keys()));
+            let games: Vec<u32> = s.games.keys().copied().collect();
+            pids.extend(s.audio.keys().chain(&games));
+            pids.extend(self.descendants(&games));
             if let Some((cg, _)) = &s.foreground {
                 pids.extend(cgroup_pids(cg));
             }
@@ -234,6 +281,9 @@ impl Service {
         }
     }
 }
+
+/// How far up the process tree a game's descendants are looked for.
+const GAME_DEPTH: usize = 32;
 
 /// A user's `app.slice`, where desktop apps run.
 pub(super) fn app_slice(uid: u32) -> String {
@@ -285,31 +335,4 @@ pub(super) fn cgroup_pids(cgroup: &str) -> Vec<u32> {
 }
 
 #[cfg(test)]
-mod tests {
-    use crate::config::Config;
-    use crate::service::Service;
-
-    #[test]
-    fn agents_of_one_user_keep_their_own_sessions() {
-        let mut svc = Service::new(Config::from_sources(Vec::new()).unwrap(), true);
-        svc.session(1000, ":1.10").games.insert(4242, 7);
-        svc.session(1000, ":1.20").audio.insert(4343, 8);
-        assert_eq!(svc.sessions.len(), 2);
-        // The second agent leaving doesn't take the first one's state with it.
-        svc.drop_agent(":1.20");
-        assert_eq!(svc.agent_senders(), vec![":1.10".to_owned()]);
-        assert!(svc.sessions[":1.10"].games.contains_key(&4242));
-        svc.drop_agent(":1.99"); // unknown names are ignored
-        assert_eq!(svc.sessions.len(), 1);
-    }
-
-    #[test]
-    fn a_reused_pid_counts_as_a_change() {
-        let old = [(10, 1), (11, 1)].into_iter().collect();
-        let new = [(10, 1), (11, 2), (12, 1)].into_iter().collect();
-        let mut got = super::changed(&old, &new);
-        got.sort_unstable();
-        got.dedup();
-        assert_eq!(got, vec![11, 12]);
-    }
-}
+mod tests;
