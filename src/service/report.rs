@@ -34,6 +34,10 @@ impl Service {
                     ex.profile_chain = p.chain.clone();
                     ex.settings = Some(explain::format_profile(&p.profile));
                     ex.notes = explain::notes(&p.profile);
+                    let kept = m.original.kept_lower(&p.profile);
+                    if !kept.is_empty() {
+                        ex.notes.push(explain::kept_note(&kept));
+                    }
                 }
                 ex.original = Some(m.original.to_string());
                 ex.target = Some(m.target.to_string());

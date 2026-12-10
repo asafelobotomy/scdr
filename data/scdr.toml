@@ -129,6 +129,13 @@ hold_secs = 30
 # ---------------------------------------------------------------------------
 
 # ---------------------------------------------------------------------------
+# A process that starts below the default (a unit's Nice=19,
+# CPUSchedulingPolicy=idle or batch, IOSchedulingClass=idle,
+# OOMScoreAdjust=500) keeps those values: profiles and roles may lower them
+# further but never raise them. Background jobs that tune their own units
+# (oysterAV's scans, GutCheck's scan timer, uQbit's engine) stay as tuned.
+# Weights a unit sets itself (CPUWeight=, IOWeight=) are kept the same way.
+#
 # Profiles. Fields (all optional; unset fields are left as they are):
 #   nice           -20..19
 #   sched          "other" | "batch" | "idle" | "fifo:1-99" | "rr:1-99"
@@ -261,11 +268,26 @@ exe = [
     "/usr/*/gnome-session-binary", "/usr/*/cosmic-panel", "/usr/*/waybar",
     # uQ: its Quickshell shell and lock screen, and the uqd session daemon.
     "/usr/*/quickshell", "/usr/*/qs", "/usr/*/uqd", "/usr/*/hyprlock",
+    # uQ's input and portal path: the file picker and Open with dialog an
+    # app waits on (uqportal), the controller and on-screen keyboard
+    # (uqpad), and emobie's text expansion, which types for you.
+    "/usr/*/uqportal", "/usr/*/uqpad", "/usr/*/emobie-inputd",
 ]
 
 [[rule]]
 profile = "game"
 cmdline = ["*/steamapps/common/*"]
+
+# Emulators (romforge starts these, and Steam, ES-DE or a menu may too):
+# a running emulator is a game, focused or not.
+[[rule]]
+profile = "game"
+name = [
+    "retroarch", "dolphin-emu", "pcsx2-qt", "duckstation-qt", "rpcs3", "ppsspp*",
+    "PPSSPP*", "xemu", "cemu", "Cemu", "Ryujinx", "ryujinx", "azahar", "citra*",
+    "melonDS", "mgba-qt", "flycast", "mame", "ares", "snes9x-gtk", "shadps4",
+    "Vita3K", "xenia_canary", "eden", "citron", "dosbox*", "scummvm",
+]
 
 [[rule]]
 profile = "package-manager"
@@ -295,6 +317,8 @@ profile = "transfer"
 name = [
     "qbittorrent", "qbittorrent-nox", "transmission-*", "deluged", "deluge*",
     "rtorrent", "ktorrent", "aria2c", "fragments",
+    # uQ's download manager daemon (hauler). uQbit's engine is qbittorrent-nox.
+    "haulerd",
 ]
 
 [[rule]]

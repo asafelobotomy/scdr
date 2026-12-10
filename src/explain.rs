@@ -77,6 +77,11 @@ pub struct Status {
 }
 
 /// What the config says about `pid`, computed without daemon state.
+/// The note for settings left at a process's lower start value.
+pub fn kept_note(kept: &[&str]) -> String {
+    format!("started with a lower {} (set by its unit or launcher); scdr kept it", kept.join(", "))
+}
+
 pub fn offline(config: &Config, pid: u32) -> Explain {
     let mut ex = Explain {
         pid,
@@ -131,6 +136,9 @@ pub fn offline(config: &Config, pid: u32) -> Explain {
         ex.target = current.map(|c| c.with_profile(&profile.profile).to_string());
     }
     ex.notes = notes(&profile.profile);
+    if let Some(kept) = current.map(|c| c.kept_lower(&profile.profile)).filter(|k| !k.is_empty()) {
+        ex.notes.push(kept_note(&kept));
+    }
     if profile.profile.has_unit_weights() {
         let want = Weights {
             cpu: profile.profile.cpu_weight,

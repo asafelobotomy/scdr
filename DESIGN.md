@@ -66,7 +66,9 @@ power profile, pressure), using the levers today's kernels actually have.
   profile; audio gets the audio profile. The output is a desired state per process.
 - **Applier.** Diffs the desired state against what is already applied. It records the
   original values and only reverts values that are still ours, which makes it safe to
-  run beside GameMode and rtkit. Each action fails on its own without blocking the rest.
+  run beside GameMode and rtkit. A value a process starts with below the default (its unit's
+  `Nice=19`, `CPUSchedulingPolicy=idle`, `IOSchedulingClass=idle`, a positive
+  `OOMScoreAdjust=`) is kept: profiles and roles may lower it further, never raise it. Each action fails on its own without blocking the rest.
   Threads are handled by applying on fork for every TID of a managed TGID.
 - **SystemPolicy.** A small state machine, power profile × {idle, desktop, gaming} ×
   pressure, that maps to one of:
