@@ -159,3 +159,65 @@ fn uclamp_is_set_and_cleared() {
         assert_eq!((cur.util_min, cur.util_max), (0, 1024));
     });
 }
+
+/// A process its unit started lowered (oysterAV's scan: Nice=19,
+/// CPUSchedulingPolicy=idle, IOSchedulingClass=idle, OOMScoreAdjust=500)
+/// keeps those values under a profile that would raise them.
+#[test]
+fn lowered_start_values_are_kept() {
+    let mut start = base();
+    start.task.cpu.policy = sched::SCHED_IDLE;
+    start.task.cpu.nice = 19;
+    start.task.ioprio = IoPrio::Idle.to_kernel();
+    start.oom = Some(500);
+    let services = Profile {
+        nice: Some(5),
+        io: Some(IoPrio::BestEffort(6)),
+        oom_score_adj: Some(0),
+        ..Default::default()
+    };
+    assert_eq!(start.with_profile(&services), start);
+    assert_eq!(start.kept_lower(&services), ["nice", "io", "oom_score_adj"]);
+
+    let boost = Profile {
+        sched: Some(Policy::Other),
+        slice_us: Some(2000),
+        ..Default::default()
+    };
+    let t = start.with_profile(&boost);
+    assert_eq!(
+        (t.task.cpu.policy, t.task.cpu.slice_ns),
+        (sched::SCHED_IDLE, 0)
+    );
+    assert_eq!(start.kept_lower(&boost), ["sched"]);
+
+    // Lowering further is still allowed.
+    let deeper = Profile {
+        nice: Some(19),
+        sched: Some(Policy::Idle),
+        oom_score_adj: Some(800),
+        ..Default::default()
+    };
+    let mut niced = base();
+    niced.task.cpu.nice = 10;
+    niced.task.ioprio = IoPrio::BestEffort(7).to_kernel();
+    let t = niced.with_profile(&deeper);
+    assert_eq!(
+        (t.task.cpu.policy, t.task.cpu.nice, t.oom),
+        (sched::SCHED_IDLE, 19, Some(800))
+    );
+    assert!(niced.kept_lower(&deeper).is_empty());
+
+    // Default start values are the profile's to change either way.
+    let raise = Profile {
+        nice: Some(-5),
+        io: Some(IoPrio::BestEffort(0)),
+        ..Default::default()
+    };
+    let t = base().with_profile(&raise);
+    assert_eq!(
+        (t.task.cpu.nice, t.task.ioprio),
+        (-5, IoPrio::BestEffort(0).to_kernel())
+    );
+    assert!(base().kept_lower(&raise).is_empty());
+}

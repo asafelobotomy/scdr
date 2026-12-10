@@ -13,6 +13,8 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::io;
 
+mod lowness;
+
 /// The CPU scheduling values scdr manages on one task.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CpuState {
@@ -101,8 +103,55 @@ impl Snapshot {
         Ok(s)
     }
 
-    /// This snapshot with a profile laid over it.
+    /// This snapshot with a profile laid over it. Values the process
+    /// started with below the default (a unit's `Nice=19`,
+    /// `CPUSchedulingPolicy=idle`, `IOSchedulingClass=idle`,
+    /// `OOMScoreAdjust=500`) were chosen on purpose: a profile may lower
+    /// them further but never raises them (see [`Snapshot::kept_lower`]).
     pub fn with_profile(&self, p: &Profile) -> Snapshot {
+        let mut t = self.overlay(p);
+        let (c, o) = (&mut t.task.cpu, &self.task.cpu);
+        if lowness::policy(o) > 0 && lowness::policy(c) < lowness::policy(o) {
+            (c.policy, c.priority, c.slice_ns) = (o.policy, o.priority, 0);
+        }
+        if !c.is_realtime() && o.nice > 0 && c.nice < o.nice {
+            c.nice = o.nice;
+        }
+        let io = self.task.ioprio;
+        if lowness::io(io) > lowness::IO_DEFAULT && lowness::io(t.task.ioprio) < lowness::io(io) {
+            t.task.ioprio = io;
+        }
+        if let (Some(o), Some(n)) = (self.oom, t.oom) {
+            if o > 0 && n < o {
+                t.oom = Some(o);
+            }
+        }
+        t
+    }
+
+    /// Which of a profile's settings [`Snapshot::with_profile`] left at
+    /// this snapshot's lower start value, for `explain`.
+    pub fn kept_lower(&self, p: &Profile) -> Vec<&'static str> {
+        let (want, got) = (self.overlay(p), self.with_profile(p));
+        let (w, g) = (&want.task.cpu, &got.task.cpu);
+        let same_policy = (w.policy, w.priority) == (g.policy, g.priority);
+        let mut kept = Vec::new();
+        if !same_policy {
+            kept.push("sched");
+        }
+        if w.nice != g.nice && same_policy {
+            kept.push("nice");
+        }
+        if want.task.ioprio != got.task.ioprio {
+            kept.push("io");
+        }
+        if want.oom != got.oom {
+            kept.push("oom_score_adj");
+        }
+        kept
+    }
+
+    fn overlay(&self, p: &Profile) -> Snapshot {
         let mut cpu = self.task.cpu;
         cpu.slice_ns = 0;
         if let Some(policy) = p.sched {
