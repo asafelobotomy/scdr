@@ -21,3 +21,7 @@ dir = "tests/uq"
 [uq-copy]
 version = "1.0.0"
 files = ["data/plasmoid/org.scdr.widget/contents/ui/UqCopyAction.qml"]
+
+[uq-page]
+version = "1.0.0"
+files = ["uq/pages/scdr/uq-page.js"]

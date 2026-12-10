@@ -1,4 +1,5 @@
 .pragma library
+.import "uq-page.js" as UqPage
 // The Scheduling page's pure logic: parsing what scdr reports, editing its settings layer,
 // checking what the person types, and the plain-words messages. No Qt calls, so Node tests it.
 
@@ -33,7 +34,7 @@ function clip(value, max) {
 }
 
 function isObject(v) {
-    return v !== null && typeof v === "object" && !Array.isArray(v);
+    return UqPage.isObject(v);
 }
 
 function parseJson(text) {

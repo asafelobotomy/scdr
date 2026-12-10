@@ -238,7 +238,8 @@ test("file_rules_for_reading", () => {
 });
 
 test("page_scripts_stay_small_and_plain", () => {
-  const scripts = readdirSync(pageDir).filter((f) => f.endsWith(".js"));
+  // uq-page.js is uQ's kit, vendored unchanged (check-uq-native.sh pins it).
+  const scripts = readdirSync(pageDir).filter((f) => f.endsWith(".js") && f !== "uq-page.js");
   assert.deepEqual(scripts.sort(), ["logic.js", "plans.js", "profiles.js", "rules.js", "schedulers.js", "words.js"]);
   for (const f of scripts) {
     const text = readFileSync(`${pageDir}${f}`, "utf8");
