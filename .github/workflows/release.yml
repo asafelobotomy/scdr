@@ -106,6 +106,9 @@ jobs:
           {
             echo "scdr $VERSION."
             echo
+            # This version's section of CHANGELOG.md, if it has one.
+            awk -v v="$VERSION" '/^## /{on = ($2 == v)} on && !/^## /' CHANGELOG.md
+            echo
             echo "- \`scdr-$VERSION.tar.gz\` (the AUR source): sha256 \`$sum\`"
           } >notes.md
           {

@@ -1,0 +1,85 @@
+# Changelog
+
+## [Unreleased]
+
+## 0.8.0 — 2026-12-10
+
+- A registered game's whole process tree gets the game role. GameMode registers one pid; for Wine/Proton games, Flatpak emulators and launchers that start the game as a child, that pid is a wrapper, so the game itself ran without the role. The role now covers a registered process's descendants, matched by (pid, start time), and registering or unregistering a game re-evaluates its tree. romforge and uQexec register their games.
+- The Settings page uses uQ's `uq-page` kit.
+
+## 0.7.0 — 2026-12-10
+
+- A process that starts below the default (its unit's `Nice=19`, `CPUSchedulingPolicy=idle/batch`, `IOSchedulingClass=idle`, a positive `OOMScoreAdjust=`) keeps those values: rules and roles may lower them further but never raise them. `scdrctl explain` notes what was kept.
+- Shipped rules: uqportal, uqpad and emobie-inputd get the desktop profile; common emulators get the game profile; hauler's haulerd gets the transfer profile.
+
+## 0.6.4 — 2026-12-07
+
+- serde_json 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650).
+
+## 0.6.3 — 2026-12-06
+
+- zbus 6.6.0.
+
+## 0.6.2 — 2026-12-05
+
+- Errors, codes and ids get a Copy to clipboard button (uQ's uq-copy kit 1.0.0).
+
+## 0.6.1 — 2026-12-03
+
+- scx_devbox builds without a sched_ext kernel: its Makefile takes the BTF from the running kernel, or else from the newest installed Arch kernel headers' vmlinux (`VMLINUX_BTF`).
+- Releases also build scdr-bin and scx-devbox-bin, the prebuilt AUR packages.
+
+## 0.6.0 — 2026-12-02
+
+- D-Bus `SetAppProfile(name, profile)` edits one program's plain rule in the settings layer (an empty profile removes it), polkit-gated like `SetSettings`.
+- The Scheduling page's running and boosted lists and the bar widget's details get "Show in uQ Tasks", shown only when uqtasks is installed.
+
+## 0.5.5 — 2026-12-01
+
+- File writes and program lookups use uQ's uq-fs kit.
+
+## 0.5.4 — 2026-11-22
+
+- scdrd no longer deadlocks at boot on a busy bus: signal streams are drained by tasks of their own, every bus call has a 10 s timeout, and SIGTERM/SIGINT end a slow scheduler step instead of waiting it out.
+
+## 0.5.3 — 2026-11-22
+
+- scdr's problems show in uQ: scdrd and the session agent log in uQ's format (uq-diag), a panic leaves a crash record, and every warning and error has a code (SCDR-001..027) explained in `uq/diag/scdr.toml`.
+
+## 0.5.2 — 2026-11-20
+
+- The AUR scx-devbox install note matches 0.5.x.
+
+## 0.5.1 — 2026-11-19
+
+- scdrd no longer wedges at startup waiting for power-profiles-daemon: startup bus calls are bounded to 3 s, the daemon is only asked once it owns its name, and scdrd looks again every 30 s.
+
+## 0.5.0 — 2026-11-16
+
+- Rebuilt uQ Scheduling page (`uq_api = 3`, six tabs).
+- `scdrctl config show|set|unset|reset`, `--json` on check, list, import and schedulers, `--dry-run --json` plans for pause, import, schedulers and config, `bench --check` and `--ndjson`.
+
+## 0.4.2 — 2026-11-13
+
+- A user with no systemd user manager (the login screen's greeter) no longer sends every user's unit changes through `systemctl --machine`, which opened a login session per call.
+
+## 0.4.1 — 2026-11-13
+
+- Network-path daemons (opensnitchd, tailscaled, zerotier-one, openvpn, openconnect, resolvers and link services) are no longer demoted.
+- New transfer profile for torrent and download clients (batch, nice 10, idle IO).
+- Packaging: optional dependencies for the Plasma widget; scdr-git publishes a real pkgver.
+
+## 0.4.0 — 2026-11-13
+
+- scx_devbox is a scheduler choice like any scx_loader scheduler: scdrd starts and stops `scx_devbox.service` itself.
+- uQ bar widget: status, pause/resume, role switches, boosted apps and live graphs.
+- The uQ Scheduling page reaches parity with the Plasma widget's settings.
+- VMs started from an agent's tools slice get the build profile.
+
+## 0.3.0 — 2026-11-12
+
+- uQ's Scheduling page, scx_devbox in the release package, agent-tool slices, focus hints for scx_devbox and live graphs.
+
+## 0.2.0 — 2026-11-09
+
+- The logind lock watcher builds against zbus 6.
