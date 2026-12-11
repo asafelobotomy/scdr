@@ -52,6 +52,7 @@ ColumnLayout {
 
                     host: section.host
                     rowKey: modelData
+                    iconName: card.modelData.icon
                     settingId: index === 0 ? card.modelData.id : ""
                     Layout.fillWidth: true
                 }

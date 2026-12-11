@@ -51,6 +51,7 @@ ColumnLayout {
     SettingRow {
         settingId: "bench"
         label: "How quickly an app wakes up under load"
+        iconName: "speedometer"
         highlight: section.host.highlight
         Layout.fillWidth: true
         QQC2.Button {

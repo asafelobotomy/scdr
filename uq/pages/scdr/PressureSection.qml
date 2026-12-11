@@ -23,6 +23,7 @@ ColumnLayout {
     SettingRow {
         settingId: "pressure"
         label: "Background apps when the CPU is busy"
+        iconName: "cpu"
         highlight: section.host.highlight
         Layout.fillWidth: true
     }

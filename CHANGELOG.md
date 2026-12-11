@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **Settings page looks like uQ's own.** Fixes the Rules tab, which hasn't loaded since uQ 0.3.78: uQ Settings now has its own RuleCard component, and the module's type won over the page's RuleCard.qml ("Cannot assign to non-existent property rule"). It is renamed AppRuleCard.qml. Also: every setting row has an icon (Preferences rows take their card's). The page test stubs move to uq-pagetest 1.1.0, whose SettingRow takes iconName.
+
 ## 0.8.0 — 2026-12-10
 
 - A registered game's whole process tree gets the game role. GameMode registers one pid; for Wine/Proton games, Flatpak emulators and launchers that start the game as a child, that pid is a wrapper, so the game itself ran without the role. The role now covers a registered process's descendants, matched by (pid, start time), and registering or unregistering a game re-evaluates its tree. romforge and uQexec register their games.

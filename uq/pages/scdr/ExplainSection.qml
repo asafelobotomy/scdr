@@ -32,6 +32,7 @@ ColumnLayout {
     SettingRow {
         settingId: "explain"
         label: "Why does a process have its priority?"
+        iconName: "help-about"
         highlight: section.host.highlight
         Layout.fillWidth: true
         QQC2.TextField {

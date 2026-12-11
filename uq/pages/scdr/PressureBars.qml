@@ -22,6 +22,7 @@ ColumnLayout {
     SettingRow {
         settingId: "overview-pressure"
         label: section.pressure !== null ? "CPU busy: " + Math.round(section.pressure) + " %" : (section.host.down ? "CPU pressure isn't read while scdr is off" : "Reading CPU pressure…")
+        iconName: "cpu"
         highlight: section.host.highlight
         Layout.fillWidth: true
     }

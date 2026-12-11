@@ -32,6 +32,7 @@ ColumnLayout {
     SettingRow {
         settingId: "running"
         label: section.view === null ? "Running apps and their rules" : (section.view.ok ? section.view.total + " running" : "Running apps")
+        iconName: "system-run"
         highlight: section.host.highlight
         Layout.fillWidth: true
         QQC2.Button {

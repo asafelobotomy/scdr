@@ -20,6 +20,7 @@ ColumnLayout {
     SettingRow {
         settingId: "file-rules"
         label: "Rules from scdr's files"
+        iconName: "folder"
         highlight: section.host.highlight
         Layout.fillWidth: true
         QQC2.Button {
