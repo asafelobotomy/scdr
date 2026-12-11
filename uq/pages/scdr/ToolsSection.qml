@@ -37,6 +37,7 @@ ColumnLayout {
     SettingRow {
         settingId: "tools-check"
         label: "Do scdr's files load together?"
+        iconName: "dialog-ok-apply"
         highlight: section.host.highlight
         Layout.fillWidth: true
         QQC2.Button {

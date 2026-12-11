@@ -18,6 +18,7 @@ ColumnLayout {
     SettingRow {
         settingId: "boosted"
         label: !section.host.ready ? "Boosted apps" : (section.boosted.length === 0 ? "Nothing is boosted right now" : Words.boostedCount(section.boosted.length))
+        iconName: "go-up"
         highlight: section.host.highlight
         Layout.fillWidth: true
     }

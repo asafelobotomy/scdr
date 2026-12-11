@@ -14,6 +14,7 @@ ColumnLayout {
     SettingRow {
         settingId: "roles"
         label: "Boost the app you use, audio and games"
+        iconName: "go-up"
         highlight: host.highlight
         Layout.fillWidth: true
         UqLabel {
@@ -31,6 +32,7 @@ ColumnLayout {
             spacing: 0
             SwitchRow {
                 label: Words.roleLabel(roleRow.modelData.role)
+                iconName: ({ "foreground": "window", "audio": "audio-volume-high", "game": "input-gaming", "background": "view-process-all" })[roleRow.modelData.role] || "system-run"
                 value: roleRow.modelData.enabled
                 enabled: host.busy === ""
                 Layout.fillWidth: true

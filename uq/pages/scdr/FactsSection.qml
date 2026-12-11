@@ -16,6 +16,7 @@ ColumnLayout {
     SettingRow {
         settingId: "system-facts"
         label: section.host.facts.length > 0 ? "What scdr sees" : (section.host.down ? "Nothing to show while scdr is off" : "Reading…")
+        iconName: "computer"
         highlight: section.host.highlight
         Layout.fillWidth: true
         QQC2.Button {

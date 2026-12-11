@@ -37,6 +37,7 @@ ColumnLayout {
     SettingRow {
         settingId: "import"
         label: "Bring rules from another tool"
+        iconName: "document-import"
         highlight: section.host.highlight
         Layout.fillWidth: true
         ChoiceBox {

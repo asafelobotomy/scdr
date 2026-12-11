@@ -13,6 +13,7 @@ ColumnLayout {
     SwitchRow {
         settingId: "follow-focus"
         label: "Follow the focused window"
+        iconName: "window"
         highlight: host.highlight
         value: host.agentOn
         enabled: host.agentKnown && host.busy === ""

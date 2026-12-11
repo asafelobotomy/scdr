@@ -20,6 +20,7 @@ ColumnLayout {
     SettingRow {
         settingId: "role-profiles"
         label: "Profile each role gives"
+        iconName: "view-list-details"
         highlight: section.host.highlight
         Layout.fillWidth: true
     }

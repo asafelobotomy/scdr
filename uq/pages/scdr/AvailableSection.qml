@@ -52,6 +52,7 @@ ColumnLayout {
     SettingRow {
         settingId: "available-schedulers"
         label: "Available schedulers"
+        iconName: "system-software-install"
         highlight: section.host.highlight
         Layout.fillWidth: true
     }

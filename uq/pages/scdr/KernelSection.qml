@@ -24,6 +24,7 @@ ColumnLayout {
     SettingRow {
         settingId: "kernel-tuning"
         label: "Kernel scheduler tuning"
+        iconName: "applications-system"
         highlight: section.host.highlight
         Layout.fillWidth: true
     }

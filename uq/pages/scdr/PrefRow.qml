@@ -27,12 +27,16 @@ ColumnLayout {
     readonly property var note: line.host.prefNotes[line.row.key] || ""
     readonly property bool working: line.host.workingKey === line.row.key
 
+    /// The row's icon (its card's: the settings come without one).
+    property string iconName: ""
+
     Layout.fillWidth: true
     spacing: 2
 
     SettingRow {
         settingId: line.settingId
         label: line.row.label
+        iconName: line.iconName
         highlight: line.host.highlight
         Layout.fillWidth: true
 

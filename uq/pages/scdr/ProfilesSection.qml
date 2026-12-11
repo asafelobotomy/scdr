@@ -66,6 +66,7 @@ ColumnLayout {
     SettingRow {
         settingId: "profiles"
         label: "Profiles"
+        iconName: "document-properties"
         highlight: section.host.highlight
         Layout.fillWidth: true
         ChoiceBox {

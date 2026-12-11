@@ -47,12 +47,14 @@ ColumnLayout {
     SettingRow {
         settingId: "scheduler"
         label: "CPU scheduler"
+        iconName: "cpu"
         highlight: section.host.highlight
         Layout.fillWidth: true
     }
     SwitchRow {
         objectName: "scheduler-enable"
         label: "Let scdr pick an extra CPU scheduler"
+        iconName: "cpu"
         value: section.s !== null && section.s.schedExt
         enabled: section.host.busy === ""
         Layout.fillWidth: true

@@ -42,6 +42,7 @@ ColumnLayout {
     SettingRow {
         settingId: "rules"
         label: "Your app rules"
+        iconName: "list-add"
         highlight: section.host.highlight
         Layout.fillWidth: true
     }
@@ -94,7 +95,7 @@ ColumnLayout {
     }
     Repeater {
         model: section.rules
-        delegate: RuleCard {
+        delegate: AppRuleCard {
             required property int index
             host: section.host
             rule: section.rules[index]
