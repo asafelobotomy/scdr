@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## 0.8.1 — 2026-12-11
+
 - **Settings page looks like uQ's own.** Fixes the Rules tab, which hasn't loaded since uQ 0.3.78: uQ Settings now has its own RuleCard component, and the module's type won over the page's RuleCard.qml ("Cannot assign to non-existent property rule"). It is renamed AppRuleCard.qml. Also: every setting row has an icon (Preferences rows take their card's). The page test stubs move to uq-pagetest 1.1.0, whose SettingRow takes iconName.
 
 ## 0.8.0 — 2026-12-10
