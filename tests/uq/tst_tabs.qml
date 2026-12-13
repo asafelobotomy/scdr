@@ -246,12 +246,5 @@ Item {
             tryVerify(() => h.findLabel("/etc/scdr/rules.d/50-ananicy.toml already exists.") !== null);
             verify(h.findNamed("import-command").visible === false);
         }
-
-        function test_installer_commands_have_previews() {
-            load();
-            tryVerify(() => h.findNamed("install") !== null);
-            h.findNamed("install").clicked();
-            tryVerify(() => runs("installer-install").length === 1);
-        }
     }
 }

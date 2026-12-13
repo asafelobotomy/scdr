@@ -1,36 +1,140 @@
 {
   "layer_file": "/var/lib/scdr/settings.toml",
   "layer": {
-    "sched_ext": { "enable": true, "default": "bpfland", "power": { "performance": "lavd" } },
+    "sched_ext": {
+      "enable": true,
+      "default": "devbox",
+      "power": {
+        "performance": "devbox:throughput"
+      }
+    },
     "rule": [
-      { "profile": "desktop", "name": "firefox" },
-      { "profile": "game", "name": ["steam*"] },
-      { "profile": "background", "exe": "/opt/x/*", "name": "x" },
-      { "profile": "desktop", "name": ["a", "b"] }
+      {
+        "profile": "desktop",
+        "name": "firefox"
+      },
+      {
+        "profile": "game",
+        "name": [
+          "steam*"
+        ]
+      },
+      {
+        "profile": "background",
+        "exe": "/opt/x/*",
+        "name": "x"
+      },
+      {
+        "profile": "desktop",
+        "name": [
+          "a",
+          "b"
+        ]
+      }
     ]
   },
   "base": {
     "profile": {
-      "desktop": { "nice": -2, "io": "be:2", "_source": "/usr/share/scdr/scdr.toml" },
-      "game": { "inherit": "desktop", "nice": -5, "_source": "/usr/share/scdr/scdr.toml" },
-      "background": { "nice": 10, "_source": "/etc/scdr/rules.d/10-x.toml" }
+      "desktop": {
+        "nice": -2,
+        "io": "be:2",
+        "_source": "/usr/share/scdr/scdr.toml"
+      },
+      "game": {
+        "inherit": "desktop",
+        "nice": -5,
+        "_source": "/usr/share/scdr/scdr.toml"
+      },
+      "background": {
+        "nice": 10,
+        "_source": "/etc/scdr/rules.d/10-x.toml"
+      }
     },
-    "roles": { "foreground": "desktop", "game": "game", "power": { "power-saver": { "foreground": "" } } },
-    "sched_ext": { "default": "eevdf", "gaming": "lavd:gaming" },
-    "eevdf": { "preempt": "full", "base_slice_us": 3000 },
-    "pressure": { "high": 20.0, "low": 5.0 },
-    "system": { "iocost": true },
-    "rule": [{ "profile": "background", "name": "baloo*", "_source": "/usr/share/scdr/scdr.toml" }]
+    "roles": {
+      "foreground": "desktop",
+      "game": "game",
+      "power": {
+        "power-saver": {
+          "foreground": ""
+        }
+      }
+    },
+    "sched_ext": {
+      "enable": true,
+      "default": "devbox",
+      "gaming": "devbox:gaming"
+    },
+    "eevdf": {
+      "preempt": "full",
+      "base_slice_us": 3000
+    },
+    "pressure": {
+      "high": 20.0,
+      "low": 5.0
+    },
+    "system": {
+      "iocost": true
+    },
+    "rule": [
+      {
+        "profile": "background",
+        "name": "baloo*",
+        "_source": "/usr/share/scdr/scdr.toml"
+      }
+    ]
   },
-  "schedulers": [
-    { "name": "bpfland", "description": "General purpose", "modes": ["auto", "gaming"], "installed": true },
-    { "name": "lavd", "description": "Low latency", "modes": ["auto"], "installed": true },
-    { "name": "rusty", "description": "Multi-domain", "modes": ["auto"], "installed": false },
-    { "name": "devbox", "description": "Built for low-end machines doing development", "modes": ["auto"], "installed": true }
-  ],
-  "scx_loader_error": null,
-  "current_scheduler": "scx_bpfland:auto",
+  "scheduler": {
+    "name": "devbox",
+    "installed": true,
+    "supported": true,
+    "description": "scdr's own scheduler: the focused app and short tasks first, builds and indexers wait, and it follows what scdr knows about each program. Its mode changes on the fly.",
+    "modes": [
+      {
+        "name": "auto",
+        "label": "Automatic",
+        "description": "scdr picks: gaming while a game runs, power saving on the power-saver profile, throughput while the screen is locked, desktop otherwise."
+      },
+      {
+        "name": "desktop",
+        "label": "Desktop",
+        "description": "Balanced: the focused app and short tasks stay quick while builds use what is left."
+      },
+      {
+        "name": "gaming",
+        "label": "Gaming",
+        "description": "Shorter slices and a higher frequency floor for the game; background work waits longer."
+      },
+      {
+        "name": "throughput",
+        "label": "Throughput",
+        "description": "Longer slices and fewer preemptions so builds and batch jobs finish sooner."
+      },
+      {
+        "name": "powersave",
+        "label": "Power saving",
+        "description": "Lower frequency targets and fewer wake-ups; still keeps the focused app ahead."
+      },
+      {
+        "name": "lowlatency",
+        "label": "Low latency",
+        "description": "The shortest slices and quickest preemption, for audio work; costs some throughput."
+      }
+    ]
+  },
+  "current_scheduler": "devbox:gaming",
+  "current_mode": "gaming",
   "trial": null,
-  "modes": ["auto", "gaming", "powersave", "lowlatency", "server"],
-  "power_profiles": ["power-saver", "balanced", "performance"]
+  "modes": [
+    "auto",
+    "desktop",
+    "gaming",
+    "throughput",
+    "powersave",
+    "lowlatency"
+  ],
+  "power_profiles": [
+    "power-saver",
+    "balanced",
+    "performance"
+  ]
 }

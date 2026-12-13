@@ -171,17 +171,17 @@ fn roles_layer_and_follow_power_profile() {
 
 #[test]
 fn scheduler_policy_and_pressure() {
-    use super::policy::SchedChoice;
+    use super::policy::{Mode, SchedChoice};
     let c = cfg(&[(
         "p.toml",
         r#"
         [sched_ext]
         enable = true
-        default = "eevdf"
-        gaming = "lavd:gaming"
+        default = "devbox"
+        gaming = "devbox:gaming"
         [sched_ext.power]
-        power-saver = "scx_lavd:powersave"
-        performance = "bpfland"
+        power-saver = "scx_devbox:powersave"
+        performance = "eevdf"
         [eevdf]
         preempt = "full"
         [eevdf.power.power-saver]
@@ -193,13 +193,16 @@ fn scheduler_policy_and_pressure() {
         "#,
     )])
     .unwrap();
-    let ext = |name: &str, mode| SchedChoice::Ext { name: name.into(), mode };
     let s = &c.sched_ext;
-    assert_eq!(s.choose(Some("balanced"), false), SchedChoice::Eevdf);
-    assert_eq!(s.choose(Some("performance"), false), ext("scx_bpfland", 0));
-    assert_eq!(s.choose(Some("power-saver"), true), ext("scx_lavd", 1), "gaming wins");
-    assert_eq!(s.choose(Some("power-saver"), false), ext("scx_lavd", 2));
-    assert_eq!(ext("scx_lavd", 2).to_string(), "scx_lavd:powersave");
+    assert_eq!(s.choose(Some("balanced"), false), SchedChoice::Devbox(Mode::Auto));
+    assert_eq!(s.choose(Some("performance"), false), SchedChoice::Eevdf);
+    assert_eq!(s.choose(Some("power-saver"), true), SchedChoice::Devbox(Mode::Gaming), "gaming wins");
+    assert_eq!(s.choose(Some("power-saver"), false), SchedChoice::Devbox(Mode::Powersave));
+    assert_eq!(SchedChoice::Devbox(Mode::Powersave).to_string(), "devbox:powersave");
+    assert_eq!(SchedChoice::Devbox(Mode::Auto).to_string(), "devbox");
+    assert!(s.legacy.is_empty());
+    // Nothing set: scx_devbox in its automatic mode.
+    assert_eq!(super::SchedExt::default().choose(None, false), SchedChoice::Devbox(Mode::Auto));
 
     let ps = c.eevdf.for_power(Some("power-saver"));
     assert_eq!((ps.preempt.as_deref(), ps.base_slice_us), (Some("lazy"), Some(4000)));
@@ -208,12 +211,35 @@ fn scheduler_policy_and_pressure() {
 
     for bad in [
         "[sched_ext]\ndefault = \"lavd:turbo\"\n",
+        "[sched_ext]\ndefault = \"devbox:turbo\"\n",
+        "[sched_ext]\ndefault = \"eevdf:gaming\"\n",
         "[eevdf]\npreempt = \"always\"\n",
         "[pressure]\nhigh = 4.0\n",
         "[pressure]\nhold_secs = 86400\n",
     ] {
         assert!(cfg(&[("b.toml", bad)]).is_err(), "{bad}");
     }
+}
+
+#[test]
+fn third_party_schedulers_become_devbox_modes() {
+    use super::policy::{Mode, SchedChoice};
+    // What Bindle's old scdr-sched-ext module wrote.
+    let c = cfg(&[(
+        "40-bindle-sched-ext.toml",
+        "[sched_ext]\nenable = true\ngaming = \"lavd:gaming\"\n[sched_ext.power]\nperformance = \"bpfland\"\npower-saver = \"scx_lavd:powersave\"\nbalanced = \"rusty:server\"\n",
+    )])
+    .unwrap();
+    let s = &c.sched_ext;
+    assert_eq!(s.gaming, Some(SchedChoice::Devbox(Mode::Gaming)));
+    assert_eq!(s.power["performance"], SchedChoice::Devbox(Mode::Auto));
+    assert_eq!(s.power["power-saver"], SchedChoice::Devbox(Mode::Powersave));
+    assert_eq!(s.power["balanced"], SchedChoice::Devbox(Mode::Throughput));
+    assert_eq!(s.legacy.len(), 4, "{:?}", s.legacy);
+    assert!(s.legacy[0].contains("no longer runs"), "{:?}", s.legacy);
+    // The strict parse (D-Bus, the pages) takes only scdr's own names.
+    assert!("lavd:gaming".parse::<SchedChoice>().is_err());
+    assert_eq!("devbox:lowlatency".parse::<SchedChoice>(), Ok(SchedChoice::Devbox(Mode::Lowlatency)));
 }
 
 #[test]

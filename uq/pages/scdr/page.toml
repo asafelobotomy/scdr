@@ -26,12 +26,12 @@ keywords = ["role", "profile", "power", "foreground", "audio", "game", "backgrou
 [[setting]]
 id = "scheduler"
 label = "CPU scheduler"
-keywords = ["scheduler", "sched_ext", "scx", "bpfland", "lavd", "devbox", "eevdf", "gaming", "power"]
+keywords = ["scheduler", "sched_ext", "scx", "devbox", "scx_devbox", "eevdf", "gaming", "power", "mode", "automatic"]
 
 [[setting]]
-id = "available-schedulers"
-label = "Available schedulers"
-keywords = ["try", "trial", "install", "update", "git", "scx-scheds", "devbox"]
+id = "scheduler-modes"
+label = "Scheduler modes"
+keywords = ["mode", "try", "trial", "desktop", "gaming", "throughput", "powersave", "power saving", "lowlatency", "low latency", "devbox"]
 
 [[setting]]
 id = "kernel-tuning"
@@ -201,59 +201,6 @@ id = "start"
 argv = ["/usr/bin/systemctl", "enable", "--now", "scdrd.service"]
 output = "none"
 timeout_ms = 120000
-
-# More schedulers through the system's own package tools (src/bin/scdrctl/install.rs): `which`
-# prints pamac, packagekit or terminal; the others open that installer, which asks for the
-# password itself, and end when it does. A terminal stays open until the person closes it, so
-# these get the longest deadline.
-[[command]]
-id = "installer-which"
-argv = ["/usr/bin/scdrctl", "schedulers", "which"]
-output = "text"
-timeout_ms = 5000
-
-[[command]]
-id = "installer-install"
-argv = ["/usr/bin/scdrctl", "schedulers", "install"]
-output = "none"
-timeout_ms = 600000
-confirm = "Install the extra CPU schedulers (scx-scheds and scx-tools)? Your package manager asks for your password."
-preview = "preview-installer-install"
-
-[[command]]
-id = "installer-update"
-argv = ["/usr/bin/scdrctl", "schedulers", "update"]
-output = "none"
-timeout_ms = 600000
-confirm = "Update the whole system, the schedulers included? Arch doesn't update one package alone."
-preview = "preview-installer-update"
-
-[[command]]
-id = "installer-git"
-argv = ["/usr/bin/scdrctl", "schedulers", "git"]
-output = "none"
-timeout_ms = 600000
-confirm = "Build the newest schedulers from the AUR (scx-scheds-git)? This can take several minutes."
-preview = "preview-installer-git"
-
-# What each installer would run: reads, so they don't ask.
-[[command]]
-id = "preview-installer-install"
-argv = ["/usr/bin/scdrctl", "schedulers", "install", "--dry-run", "--json"]
-output = "json"
-timeout_ms = 10000
-
-[[command]]
-id = "preview-installer-update"
-argv = ["/usr/bin/scdrctl", "schedulers", "update", "--dry-run", "--json"]
-output = "json"
-timeout_ms = 10000
-
-[[command]]
-id = "preview-installer-git"
-argv = ["/usr/bin/scdrctl", "schedulers", "git", "--dry-run", "--json"]
-output = "json"
-timeout_ms = 10000
 
 # Pause: the preview says what would be put back, from the daemon's own numbers. uQ shows it, and
 # the pause itself asks for the person's password through polkit.

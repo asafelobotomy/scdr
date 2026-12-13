@@ -1,55 +1,60 @@
-// Schedulers: which sched_ext scheduler scdr runs (by default, while
-// gaming, per power profile), EEVDF's knobs, and the schedulers available,
-// with a trial run and the system's installer for more.
+// Schedulers: whether scdr runs its own scheduler, scx_devbox, and in which
+// mode (by default, while gaming, per power profile), EEVDF's knobs, and the
+// modes with a trial run of each.
 
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import org.kde.kcmutils as KCM
-import org.kde.plasma.plasma5support as P5Support
 
 KCM.SimpleKCM {
     id: page
 
     property SettingsStore store: SettingsStore {}
     property bool unsavedChanges: store.dirty
-    property string installer: ""
-    property string installStatus: ""
 
     function saveConfig() {
         store.save();
     }
 
-    readonly property var schedulers: (store.revision, store.info.schedulers || [])
+    readonly property var devbox: (store.revision, store.info.scheduler || { modes: [] })
     readonly property var profiles: store.info.power_profiles || []
+    readonly property var modeNames: ["auto", "desktop", "gaming", "throughput", "powersave", "lowlatency"]
+
+    function modeLabel(m) {
+        const found = (devbox.modes || []).find(x => x.name === m);
+        return found ? found.label : m;
+    }
 
     function schedLabel(v) {
         if (v === undefined || v === null || v === "eevdf") {
             return i18n("Kernel default (EEVDF)");
         }
         const bare = v.startsWith("scx_") ? v.slice(4) : v;
-        return bare.endsWith(":auto") ? bare.slice(0, -5) : bare;
+        const [name, mode] = bare.split(":");
+        if (name !== "devbox") {
+            return i18n("%1 (no longer used)", bare);
+        }
+        return i18n("scx_devbox, %1", modeLabel(mode || "auto"));
     }
 
-    // Every installed scheduler in every mode scx_loader configures.
+    function modeValue(m) {
+        return m === "auto" ? "devbox" : "devbox:" + m;
+    }
+
     function schedChoices(fallback) {
-        const out = [{ text: i18n("Not set (%1)", schedLabel(fallback)), value: null },
-                     { text: schedLabel("eevdf"), value: "eevdf" }];
-        for (const s of schedulers) {
-            if (!s.installed) {
-                continue;
-            }
-            for (const m of s.modes) {
-                out.push({ text: m === "auto" ? s.name : s.name + ":" + m, value: m === "auto" ? s.name : s.name + ":" + m });
-            }
+        const out = [{ text: i18n("Not set (%1)", schedLabel(fallback === undefined ? "devbox" : fallback)), value: null }];
+        for (const m of modeNames) {
+            out.push({ text: schedLabel(modeValue(m)), value: modeValue(m) });
         }
+        out.push({ text: schedLabel("eevdf"), value: "eevdf" });
         return out;
     }
 
     function withCurrent(choices, v) {
         if (v !== undefined && v !== null && !choices.some(c => c.value === v)) {
-            choices.push({ text: i18n("%1 (not installed)", schedLabel(v)), value: v });
+            choices.push({ text: schedLabel(v), value: v });
         }
         return choices;
     }
@@ -61,30 +66,6 @@ KCM.SimpleKCM {
         { text: i18n("full"), value: "full" },
         { text: i18n("lazy"), value: "lazy" },
     ]
-
-    P5Support.DataSource {
-        id: exec
-        engine: "executable"
-        connectedSources: []
-        onNewData: (source, data) => {
-            disconnectSource(source);
-            if (source.endsWith(" which")) {
-                page.installer = (data.stdout || "").trim();
-                return;
-            }
-            page.installStatus = data["exit code"] === 0
-                ? i18n("Done.")
-                : (data.stderr || data.stdout || i18n("The installer exited with an error.")).trim();
-            page.store.load();
-        }
-    }
-
-    function runInstaller(action) {
-        installStatus = i18n("Waiting for the installer…");
-        exec.connectSource("scdrctl schedulers " + action);
-    }
-
-    Component.onCompleted: exec.connectSource("scdrctl schedulers which")
 
     ColumnLayout {
         spacing: Kirigami.Units.largeSpacing
@@ -117,16 +98,27 @@ KCM.SimpleKCM {
             }
             QQC2.Label {
                 Kirigami.FormData.label: i18n("Running now:")
-                text: page.schedLabel(page.store.info.current_scheduler)
+                text: page.store.info.current_scheduler === "eevdf" || !page.store.info.current_scheduler
+                      ? page.schedLabel("eevdf")
+                      : i18n("scx_devbox, %1", page.modeLabel(page.store.info.current_mode || "auto"))
+            }
+            QQC2.Label {
+                visible: page.devbox.supported === false || page.devbox.installed === false
+                Layout.maximumWidth: Kirigami.Units.gridUnit * 24
+                wrapMode: Text.WordWrap
+                color: Kirigami.Theme.neutralTextColor
+                text: page.devbox.supported === false
+                      ? i18n("This kernel can't run sched_ext schedulers (linux-zen and linux-cachyos can).")
+                      : i18n("scx_devbox isn't installed: install the scx-devbox package.")
             }
             QQC2.Switch {
                 Kirigami.FormData.label: i18n("sched_ext:")
-                text: i18n("Let scdr pick a sched_ext scheduler")
+                text: i18n("Run scdr's own scheduler (scx_devbox)")
                 checked: (page.store.revision, page.store.effective(["sched_ext", "enable"]) === true)
                 onToggled: page.store.set(["sched_ext", "enable"], checked)
             }
             ChoiceCombo {
-                Kirigami.FormData.label: i18n("Default:")
+                Kirigami.FormData.label: i18n("Mode:")
                 enabled: (page.store.revision, page.store.effective(["sched_ext", "enable"]) === true)
                 choices: (page.store.revision, page.withCurrent(page.schedChoices(page.store.baseValue(["sched_ext", "default"])),
                                                                 page.store.layerValue(["sched_ext", "default"])))
@@ -158,12 +150,12 @@ KCM.SimpleKCM {
                 wrapMode: Text.WordWrap
                 font: Kirigami.Theme.smallFont
                 opacity: 0.7
-                text: i18n("Order: while a game runs, then the power profile, then the default. A scheduler you start by hand is left running until scdr's choice changes.")
+                text: i18n("Automatic uses Gaming while a game runs, Power saving on the power-saver profile, Throughput once the screen has been locked for 30 seconds, and Desktop otherwise. A pinned choice wins, in this order: while a game runs, the power profile, the mode. If scx_devbox is stopped by hand, scdr leaves it stopped until its choice changes.")
             }
 
             Kirigami.Separator {
                 Kirigami.FormData.isSection: true
-                Kirigami.FormData.label: i18n("EEVDF (while no sched_ext scheduler runs)")
+                Kirigami.FormData.label: i18n("EEVDF (while scx_devbox doesn't run)")
             }
             ChoiceCombo {
                 Kirigami.FormData.label: i18n("Preemption:")
@@ -198,58 +190,20 @@ KCM.SimpleKCM {
                 }
             }
 
-            Kirigami.Separator {
-                Kirigami.FormData.isSection: true
-                Kirigami.FormData.label: i18n("Get schedulers")
-            }
-            RowLayout {
-                Kirigami.FormData.label: page.installer ? i18n("Using %1:", page.installer) : i18n("Installer:")
-                QQC2.Button {
-                    text: i18n("Install")
-                    icon.name: "install"
-                    enabled: page.installer !== ""
-                    onClicked: page.runInstaller("install")
-                    QQC2.ToolTip.text: i18n("Install scx-scheds and scx-tools")
-                    QQC2.ToolTip.visible: hovered
-                }
-                QQC2.Button {
-                    text: i18n("Update")
-                    icon.name: "update-none"
-                    enabled: page.installer !== ""
-                    onClicked: page.runInstaller("update")
-                    QQC2.ToolTip.text: i18n("Update the system, schedulers included (Arch doesn't support updating one package alone)")
-                    QQC2.ToolTip.visible: hovered
-                }
-                QQC2.Button {
-                    text: i18n("Latest from Git")
-                    icon.name: "vcs-normal"
-                    enabled: page.installer === "pamac" || page.installer === "terminal"
-                    onClicked: page.runInstaller("git")
-                    QQC2.ToolTip.text: i18n("Build scx-scheds-git from the AUR, for schedulers newer than the release")
-                    QQC2.ToolTip.visible: hovered
-                }
-            }
-            QQC2.Label {
-                visible: page.installStatus !== "" || page.installer === ""
-                Layout.maximumWidth: Kirigami.Units.gridUnit * 24
-                wrapMode: Text.WordWrap
-                text: page.installer === "" ? i18n("No installer found: install scx-scheds and scx-tools with your package manager.")
-                                            : page.installStatus
-            }
         }
 
         Kirigami.Heading {
             level: 4
-            text: i18n("Available schedulers")
+            text: i18n("Modes")
         }
         QQC2.Label {
             Layout.fillWidth: true
-            visible: !!page.store.info.scx_loader_error
             wrapMode: Text.WordWrap
-            text: i18n("scx_loader isn't available (%1). Install schedulers above.", page.store.info.scx_loader_error || "")
+            opacity: 0.8
+            text: page.devbox.description || ""
         }
         Repeater {
-            model: page.schedulers
+            model: page.devbox.modes || []
             delegate: Kirigami.AbstractCard {
                 id: card
                 required property var modelData
@@ -258,42 +212,32 @@ KCM.SimpleKCM {
                     spacing: Kirigami.Units.largeSpacing
                     ColumnLayout {
                         Layout.fillWidth: true
-                        RowLayout {
-                            Kirigami.Heading {
-                                level: 5
-                                text: card.modelData.name
-                            }
-                            QQC2.Label {
-                                text: card.modelData.installed ? "" : i18n("not installed")
-                                color: Kirigami.Theme.neutralTextColor
-                                font: Kirigami.Theme.smallFont
-                            }
+                        Kirigami.Heading {
+                            level: 5
+                            text: card.modelData.label
                         }
                         QQC2.Label {
                             Layout.fillWidth: true
                             wrapMode: Text.WordWrap
                             opacity: 0.8
-                            text: card.modelData.description || i18n("No description. See scx_%1 --help.", card.modelData.name)
+                            text: card.modelData.description
                         }
-                    }
-                    QQC2.ComboBox {
-                        id: mode
-                        model: card.modelData.modes
-                        visible: card.modelData.modes.length > 1
                     }
                     QQC2.Button {
                         text: i18n("Try")
                         icon.name: "media-playback-start"
-                        enabled: card.modelData.installed
-                        onClicked: {
-                            const m = mode.currentText || "auto";
-                            page.store.call("TryScheduler", [card.modelData.name + ":" + m], () => page.store.load());
-                        }
+                        enabled: page.devbox.installed === true && page.devbox.supported === true
+                        onClicked: page.store.call("TryScheduler", [page.modeValue(card.modelData.name)], () => page.store.load())
                         QQC2.ToolTip.text: i18n("Run it now without saving; stop the trial to go back")
                         QQC2.ToolTip.visible: hovered
                     }
                 }
             }
+        }
+        QQC2.Button {
+            text: i18n("Try the kernel's own scheduler")
+            icon.name: "media-playback-start"
+            onClicked: page.store.call("TryScheduler", ["eevdf"], () => page.store.load())
         }
     }
 }

@@ -270,7 +270,7 @@ async fn main() -> anyhow::Result<()> {
     while let Ok(done) = unit_done.try_recv() {
         service.lock().unwrap().unit_done(done);
     }
-    policy.restore(bus.as_ref()).await;
+    policy.restore(bus.as_ref(), false).await;
     service.lock().unwrap().shutdown();
     Ok(())
 }
@@ -305,21 +305,24 @@ fn load_config(paths: &Paths) -> anyhow::Result<Config> {
 /// Samples CPU pressure, then brings the scheduler and EEVDF knobs in line.
 async fn policy_step(policy: &mut Policy, bus: Option<&zbus::Connection>, service: &Arc<Mutex<Service>>) {
     if service.lock().unwrap().is_paused() {
-        policy.restore(bus).await; // a no-op once restored
+        policy.restore(bus, true).await; // a no-op once restored
         service.lock().unwrap().policy_report = vec!["paused: scheduler and EEVDF knobs left as they were".into()];
         return;
     }
     policy.forget_override_if_asked();
-    let (sched_ext, eevdf, power, gaming) = {
+    let (sched_ext, eevdf, power, gaming, away) = {
         let mut svc = service.lock().unwrap();
         if let Some(avg10) = cpu_some_avg10() {
             svc.set_cpu_pressure(avg10);
         }
         let power = svc.power_profile().map(str::to_owned);
-        (svc.config.sched_ext.clone(), svc.config.eevdf.clone(), power, svc.gaming())
+        (svc.config.sched_ext.clone(), svc.config.eevdf.clone(), power, svc.gaming(), svc.away())
     };
-    let mut report = policy.sync(bus, &sched_ext, &eevdf, power.as_deref(), gaming).await;
+    let ctx = scdr::policy::Context { power_profile: power.as_deref(), gaming, away };
+    let outcome = policy.sync(bus, &sched_ext, &eevdf, &ctx).await;
+    let mut report = outcome.report;
     let mut svc = service.lock().unwrap();
+    svc.set_devbox_mode(outcome.mode);
     svc.sync_devbox();
     if svc.devbox_hints() {
         report.push("devbox: focus hints on; foreground and background roles run in the scheduler".into());

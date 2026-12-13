@@ -1,4 +1,4 @@
-// The Scheduling page's editors (schedulers, trials, installer, roles, pressure, profiles,
+// The Scheduling page's editors (scheduler modes, trials, roles, pressure, profiles,
 // rules) offscreen, with the stub org.uq.settings module and a fake ctx:
 //   QT_QPA_PLATFORM=offscreen qmltestrunner -import tests/uq/stub -input tests/uq
 import QtQuick
@@ -36,78 +36,62 @@ Item {
             tryVerify(() => row.value === true);
             h.flip(row, false);
             tryVerify(() => h.writes().length === 1);
-            compare(h.sentLayer().sched_ext, { enable: false, default: "bpfland", power: { performance: "lavd" } });
+            compare(h.sentLayer().sched_ext, { enable: false, default: "devbox", power: { performance: "devbox:throughput" } });
         }
 
         function test_power_and_gaming_slots() {
             load();
             const perf = h.findNamed("scheduler-performance");
-            tryCompare(perf, "currentText", "lavd");
+            tryCompare(perf, "currentText", "scx_devbox, Throughput");
             const gaming = h.findNamed("scheduler-gaming");
             tryCompare(gaming, "currentText", "Same as default");
-            h.pick(gaming, "devbox");
+            h.pick(gaming, "scx_devbox, Low latency");
             tryVerify(() => h.writes().length === 1);
-            compare(h.sentLayer().sched_ext.gaming, "devbox");
+            compare(h.sentLayer().sched_ext.gaming, "devbox:lowlatency");
             h.fake.calls = [];
             h.pick(perf, "Same as default");
             tryVerify(() => h.writes().length === 1);
-            compare(h.sentLayer().sched_ext, { enable: true, default: "bpfland" });
+            compare(h.sentLayer().sched_ext, { enable: true, default: "devbox" });
         }
 
-        function test_running_devbox_and_loader_error() {
-            load(settingsWith({ current_scheduler: "scx_devbox:auto", scx_loader_error: "scx_loader is not running" }));
-            tryVerify(() => h.findLabel("Running now: devbox") !== null);
-            verify(h.findLabel("No extra schedulers are installed.") === null);
-            verify(h.findLabel("Only the schedulers scdr runs itself can be used right now. Install the scheduler tools for the others.") !== null);
+        function test_running_now_and_why_not() {
+            load(settingsWith({ current_scheduler: "devbox", current_mode: "gaming" }));
+            tryVerify(() => h.findLabel("Running now: scx_devbox, Gaming.") !== null);
+            load(settingsWith({ current_scheduler: "eevdf", current_mode: null,
+                                scheduler: Object.assign({}, h.settingsDoc().scheduler, { installed: false }) }));
+            tryVerify(() => h.findLabel("Running now: Kernel default. scx_devbox isn't installed: install the scx-devbox package.") !== null);
         }
 
         function test_try_and_stop() {
             load();
             h.tab("Scheduler");
-            const tryLavd = h.findNamed("try-lavd");
-            tryVerify(() => tryLavd.enabled);
-            verify(!h.findNamed("try-rusty").enabled, "a scheduler that isn't installed can't be tried");
-            tryLavd.clicked();
+            const tryGaming = h.findNamed("try-gaming");
+            tryVerify(() => tryGaming.enabled);
+            tryGaming.clicked();
             tryVerify(() => h.writes().length === 1);
-            compare(h.writes()[0].slice(0, 3), ["call", "TryScheduler", ["lavd:auto"]]);
-            const mode = h.findNamed("mode-bpfland");
-            tryVerify(() => mode.visible);
-            verify(!h.findNamed("mode-lavd").visible);
-            tryVerify(() => h.findNamed("try-bpfland").enabled);
-            mode.currentIndex = 1;
-            h.findNamed("try-bpfland").clicked();
+            compare(h.writes()[0].slice(0, 3), ["call", "TryScheduler", ["devbox:gaming"]]);
+            h.findNamed("try-auto").clicked();
             tryVerify(() => h.writes().length === 2);
-            compare(h.writes()[1][2], ["bpfland:gaming"]);
+            compare(h.writes()[1][2], ["devbox"]);
+            h.findNamed("try-eevdf").clicked();
+            tryVerify(() => h.writes().length === 3);
+            compare(h.writes()[2][2], ["eevdf"]);
+        }
+
+        function test_modes_need_a_kernel_that_runs_them() {
+            load(settingsWith({ scheduler: Object.assign({}, h.settingsDoc().scheduler, { supported: false }) }));
+            h.tab("Scheduler");
+            tryVerify(() => h.findNamed("try-gaming") !== null);
+            verify(!h.findNamed("try-gaming").enabled);
+            verify(h.findNamed("try-eevdf").enabled);
         }
 
         function test_trial_banner() {
-            load(settingsWith({ trial: { trying: "scx_devbox:auto", was: "eevdf" } }));
-            tryVerify(() => h.findLabel("Trying devbox (was Kernel default). It isn't saved; stop the trial to go back.") !== null);
+            load(settingsWith({ trial: { trying: "devbox:gaming", was: "eevdf" } }));
+            tryVerify(() => h.findLabel("Trying scx_devbox, Gaming (was Kernel default). It isn't saved; stop the trial to go back.") !== null);
             h.findNamed("trial-stop").clicked();
             tryVerify(() => h.writes().length === 1);
             compare(h.writes()[0].slice(0, 3), ["call", "EndSchedulerTrial", []]);
-        }
-
-        function test_installer() {
-            load();
-            tryVerify(() => h.findLabel("Installs with Pamac.") !== null);
-            verify(h.findNamed("install-git").enabled);
-            h.findNamed("install").clicked();
-            tryVerify(() => h.fake.calls.some(c => c[0] === "run" && c[1] === "installer-install"));
-            tryVerify(() => h.findLabel("Done.") !== null);
-        }
-
-        function test_installer_missing_or_failing() {
-            load({ commands: { "installer-which": { code: 1, error: "exit 1: Error: no package installer found" },
-                               "installer-update": { code: 1, error: "exit 1: Error: pkcon exited with 1" } } });
-            tryVerify(() => h.findLabel("No installer found: install scx-scheds and scx-tools with your package manager.") !== null);
-            verify(!h.findNamed("install").enabled);
-            load({ commands: { "installer-which": { code: 0, output: "packagekit\n" },
-                               "installer-update": { code: 1, error: "exit 1: Error: pkcon exited with 1" } } });
-            tryVerify(() => h.findNamed("update").enabled);
-            verify(!h.findNamed("install-git").enabled, "PackageKit can't build from the AUR");
-            h.findNamed("update").clicked();
-            tryVerify(() => h.findLabel("exit 1: Error: pkcon exited with 1") !== null);
         }
 
         function test_role_profiles() {

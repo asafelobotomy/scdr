@@ -1,138 +1,155 @@
-//! System-wide scheduler policy: which sched_ext scheduler runs (through
-//! scx_loader, or scx_devbox's own unit), and EEVDF's own knobs while none does. Both are restored on
-//! shutdown, and a scheduler someone picks by hand is left running until
-//! scdr's own choice changes.
+//! System-wide scheduler policy: whether scdr's own sched_ext scheduler,
+//! scx_devbox, runs (from its systemd unit) and in which mode, and EEVDF's
+//! own knobs while it doesn't. A scheduler someone else loaded is left
+//! alone, and so is scx_devbox stopped by hand (or ejected by the kernel)
+//! until scdr's choice changes.
 
+use crate::config::policy::Mode;
 use crate::config::{Eevdf, EevdfConfig, SchedChoice, SchedExt};
 use std::fs;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 pub mod devbox;
+pub mod mode;
+
+pub use mode::Context;
 
 /// Set when a scheduler trial from the widget ends; the main loop then
 /// calls [`Policy::forget_override`] before its next sync.
 pub static FORGET_OVERRIDE: AtomicBool = AtomicBool::new(false);
 
+/// A choice from `TryScheduler`, run instead of the config's until the
+/// trial ends.
+pub static TRIAL: Mutex<Option<SchedChoice>> = Mutex::new(None);
+
+/// How long after a failed start scdr tries scx_devbox again.
+const RETRY: Duration = Duration::from_secs(60);
+
 const BASE_SLICE: &str = "/sys/kernel/debug/sched/base_slice_ns";
 const PREEMPT: &str = "/sys/kernel/debug/sched/preempt";
 
-#[zbus::proxy(
-    interface = "org.scx.Loader",
-    default_service = "org.scx.Loader",
-    default_path = "/org/scx/Loader"
-)]
-trait Loader {
-    #[zbus(property)]
-    fn current_scheduler(&self) -> zbus::Result<String>;
-    #[zbus(property)]
-    fn scheduler_mode(&self) -> zbus::Result<u32>;
-    #[zbus(property)]
-    fn supported_schedulers(&self) -> zbus::Result<Vec<String>>;
-    fn scheduler_modes(&self, scx_name: &str) -> zbus::Result<Vec<u32>>;
-    fn switch_scheduler(&self, scx_name: &str, sched_mode: u32) -> zbus::Result<()>;
-    fn stop_scheduler(&self) -> zbus::Result<()>;
-}
-
 #[derive(Default)]
 pub struct Policy {
-    scx_original: Option<SchedChoice>,
-    scx_applied: Option<SchedChoice>,
-    /// Our choice at the moment someone else switched schedulers.
-    scx_overridden: Option<SchedChoice>,
-    scx_error: Option<String>,
+    /// What scdr last brought about (or found already so).
+    applied: Option<SchedChoice>,
+    /// Our choice at the moment scx_devbox went away without us.
+    overridden: Option<SchedChoice>,
+    failed_at: Option<Instant>,
+    auto: mode::Auto,
     eevdf_original: Option<Eevdf>,
     eevdf_applied: Eevdf,
 }
 
+/// What a policy step decided.
+#[derive(Debug, Default)]
+pub struct Outcome {
+    pub report: Vec<String>,
+    /// The mode to send scx_devbox while it runs (None: leave it at its own).
+    pub mode: Option<Mode>,
+}
+
 impl Policy {
-    /// Brings the system in line with the config. Returns status lines.
+    /// Brings the system in line with the config.
     pub async fn sync(
         &mut self,
         bus: Option<&zbus::Connection>,
         sched_ext: &SchedExt,
         eevdf: &EevdfConfig,
-        power_profile: Option<&str>,
-        gaming: bool,
-    ) -> Vec<String> {
-        let mut report = Vec::new();
-        let ext_running = match (bus, sched_ext.enable) {
-            (Some(bus), true) => {
-                let want = sched_ext.choose(power_profile, gaming);
-                report.push(self.sync_scx(bus, want).await);
-                crate::system::sched_ext().is_some_and(|s| s.is_active())
-            }
-            (_, enabled) => {
-                if let (Some(bus), false) = (bus, enabled) {
+        ctx: &Context<'_>,
+    ) -> Outcome {
+        let mut out = Outcome::default();
+        let trial = *TRIAL.lock().unwrap();
+        let want = trial.or_else(|| sched_ext.enable.then(|| sched_ext.choose(ctx.power_profile, ctx.gaming)));
+        match (bus, want) {
+            (Some(bus), Some(want)) => out.report.push(self.sync_scx(bus, want, trial.is_some()).await),
+            (bus, None) => {
+                if let Some(bus) = bus {
                     self.restore_scx(bus).await;
                 }
-                let kernel = crate::system::sched_ext();
-                report.extend(external_scheduler(&SchedChoice::Eevdf, kernel.as_ref()));
-                kernel.is_some_and(|s| s.is_active())
+                if let Some(line) = external_scheduler() {
+                    out.report.push(line);
+                }
             }
-        };
+            (None, Some(_)) => out.report.push("sched_ext: unknown (no system bus; scheduler left as it is)".into()),
+        }
+        // Whoever started it, a running scx_devbox gets a mode: the one
+        // chosen, or the automatic one.
+        if devbox::running() {
+            let pinned = want.and_then(SchedChoice::mode).filter(|m| *m != Mode::Auto);
+            let (m, why) = match pinned {
+                Some(m) => (m, "chosen"),
+                None => self.auto.pick(ctx, Instant::now()),
+            };
+            out.mode = Some(m);
+            out.report.push(format!("devbox mode: {m} ({why})"));
+        }
         // EEVDF knobs only matter while no sched_ext scheduler runs.
-        let want = if ext_running { Eevdf::default() } else { eevdf.for_power(power_profile) };
-        report.push(self.sync_eevdf(&want));
-        report
+        let ext_running = crate::system::sched_ext().is_some_and(|s| s.is_active());
+        let want = if ext_running { Eevdf::default() } else { eevdf.for_power(ctx.power_profile) };
+        out.report.push(self.sync_eevdf(&want));
+        out
     }
 
-    async fn sync_scx(&mut self, bus: &zbus::Connection, want: SchedChoice) -> String {
-        let current = match current_on(bus).await {
-            Ok(c) => c,
-            Err(e) => {
-                let msg = format!("sched_ext: scx_loader unavailable ({e}); install scx-tools");
-                if self.scx_error.as_deref() != Some(&msg) {
-                    tracing::warn!("[SCDR-001] {msg}");
-                    self.scx_error = Some(msg.clone());
-                }
-                return msg;
-            }
-        };
-        self.scx_error = None;
-        // A scheduler neither scx_loader nor scdr started: scx_loader
-        // reports none, but switching would fight it.
-        if let Some(line) = external_scheduler(&current, crate::system::sched_ext().as_ref()) {
+    async fn sync_scx(&mut self, bus: &zbus::Connection, want: SchedChoice, trial: bool) -> String {
+        let kernel = crate::system::sched_ext();
+        if kernel.is_none() {
+            return "sched_ext: eevdf (this kernel can't run sched_ext schedulers)".into();
+        }
+        if let Some(line) = external_scheduler() {
             return line;
         }
-        self.scx_original.get_or_insert_with(|| current.clone());
-
-        if self.scx_applied.as_ref().is_some_and(|a| *a != current) {
-            tracing::info!("sched_ext: switched to {current} by hand; leaving it until scdr's choice changes");
-            self.scx_applied = None;
-            self.scx_overridden = Some(want.clone());
+        let running = devbox::running();
+        let want_devbox = want != SchedChoice::Eevdf;
+        // scx_devbox went away without us (systemctl stop, or the kernel
+        // ejected it and its unit gave up): leave it until the choice changes.
+        if self.applied.is_some_and(|a| a != SchedChoice::Eevdf) && want_devbox && !running && !trial {
+            tracing::info!("sched_ext: scx_devbox stopped without scdr; leaving EEVDF until scdr's choice changes");
+            self.overridden = Some(want);
+            self.applied = None;
         }
-        if self.scx_overridden.as_ref() == Some(&want) {
-            return format!("sched_ext: {current} (chosen by hand; scdr would pick {want})");
+        if self.overridden == Some(want) && !trial {
+            return format!("sched_ext: eevdf (scx_devbox stopped outside scdr; scdr would run {want})");
         }
-        self.scx_overridden = None;
-
-        if current != want {
-            match switch_on(bus, &want).await {
-                Ok(()) => tracing::info!("sched_ext: {current} -> {want}"),
-                Err(e) => {
-                    tracing::warn!("[SCDR-002] sched_ext: can't switch to {want}: {e}");
-                    return format!("sched_ext: {current} (switch to {want} failed: {e})");
-                }
+        self.overridden = None;
+        let label = if trial { "trial" } else { "by scdr" };
+        if want_devbox == running {
+            self.applied = Some(want);
+            self.failed_at = None;
+            return format!("sched_ext: {} ({label})", if running { "devbox" } else { "eevdf" });
+        }
+        if want_devbox && !devbox::installed() {
+            return "sched_ext: eevdf (scx_devbox isn't installed; install scx-devbox)".into();
+        }
+        if self.failed_at.is_some_and(|t| t.elapsed() < RETRY) {
+            return "sched_ext: eevdf (scx_devbox didn't start; trying again in a minute)".into();
+        }
+        let result = if want_devbox { devbox::start(bus).await } else { devbox::stop(bus).await };
+        match result {
+            Ok(()) => {
+                tracing::info!("sched_ext: {} -> {}", if running { "devbox" } else { "eevdf" }, if want_devbox { "devbox" } else { "eevdf" });
+                self.applied = Some(want);
+                self.failed_at = None;
+                format!("sched_ext: {} ({label})", if want_devbox { "devbox" } else { "eevdf" })
+            }
+            Err(e) => {
+                tracing::warn!("[SCDR-002] sched_ext: can't switch to {want}: {e}");
+                self.failed_at = Some(Instant::now());
+                format!("sched_ext: {} (switch to {want} failed: {e})", if running { "devbox" } else { "eevdf" })
             }
         }
-        self.scx_applied = Some(want.clone());
-        format!("sched_ext: {want} (by scdr)")
     }
 
+    /// Stops scx_devbox if scdr's choice ran it.
     async fn restore_scx(&mut self, bus: &zbus::Connection) {
-        let (Some(applied), Some(original)) = (self.scx_applied.take(), self.scx_original.clone()) else {
+        let Some(applied) = self.applied.take() else {
             return;
         };
-        let now = current_on(bus).await.ok();
-        // Never start one over a scheduler someone else loaded meanwhile.
-        if let Some(line) = now.as_ref().and_then(|c| external_scheduler(c, crate::system::sched_ext().as_ref())) {
-            tracing::info!("not restoring {original}: {line}");
-            return;
-        }
-        if now.as_ref() == Some(&applied) && applied != original {
-            match switch_on(bus, &original).await {
-                Ok(()) => tracing::info!("sched_ext: restored {original}"),
-                Err(e) => tracing::warn!("[SCDR-003] sched_ext: can't restore {original}: {e}"),
+        if applied != SchedChoice::Eevdf && devbox::running() {
+            match devbox::stop(bus).await {
+                Ok(()) => tracing::info!("sched_ext: stopped scx_devbox"),
+                Err(e) => tracing::warn!("[SCDR-003] sched_ext: can't stop scx_devbox: {e}"),
             }
         }
     }
@@ -163,8 +180,8 @@ impl Policy {
         )
     }
 
-    /// Forgets a hand-picked scheduler (e.g. when a trial from the widget
-    /// ends), so the next sync applies scdr's own choice again.
+    /// Forgets a hand stop (e.g. when a trial from the widget ends), so the
+    /// next sync applies scdr's own choice again.
     pub fn forget_override_if_asked(&mut self) {
         if FORGET_OVERRIDE.swap(false, Ordering::Relaxed) {
             self.forget_override();
@@ -172,13 +189,16 @@ impl Policy {
     }
 
     pub fn forget_override(&mut self) {
-        self.scx_overridden = None;
-        self.scx_applied = None;
+        self.overridden = None;
+        self.failed_at = None;
     }
 
-    /// Puts back the scheduler and EEVDF knobs scdr changed.
-    pub async fn restore(&mut self, bus: Option<&zbus::Connection>) {
-        if let Some(bus) = bus {
+    /// Puts back what scdr changed: EEVDF's knobs, and with `scheduler`
+    /// (pausing) stops the scx_devbox it ran. On shutdown scx_devbox is left
+    /// running: restarting scdrd (an upgrade) shouldn't send every task
+    /// through the kernel's bypass mode twice.
+    pub async fn restore(&mut self, bus: Option<&zbus::Connection>, scheduler: bool) {
+        if let (Some(bus), true) = (bus, scheduler) {
             self.restore_scx(bus).await;
         }
         if let (Some(original), Some(current)) = (self.eevdf_original.take(), read_eevdf()) {
@@ -190,82 +210,32 @@ impl Policy {
     }
 }
 
-/// The scheduler running now: scx_devbox, or what scx_loader runs (`Eevdf`
-/// for none).
-pub async fn current_scheduler(bus: &zbus::Connection) -> zbus::Result<SchedChoice> {
-    current_on(bus).await
+/// The scheduler running now: scx_devbox in some mode, or EEVDF.
+pub fn current_scheduler() -> SchedChoice {
+    if devbox::running() { SchedChoice::Devbox(Mode::Auto) } else { SchedChoice::Eevdf }
 }
 
-/// Switches schedulers; scdr's policy treats it as a hand pick.
+/// Starts or stops scx_devbox for a trial.
 pub async fn switch_scheduler(bus: &zbus::Connection, to: &SchedChoice) -> zbus::Result<()> {
-    switch_on(bus, to).await
-}
-
-async fn current_on(bus: &zbus::Connection) -> zbus::Result<SchedChoice> {
-    if devbox::running() {
-        return Ok(devbox::choice());
+    if let Some(line) = external_scheduler() {
+        return Err(zbus::Error::Failure(line));
     }
-    current(&loader(bus).await?).await
-}
-
-/// scx_devbox runs from its own unit; everything else through scx_loader.
-async fn switch_on(bus: &zbus::Connection, to: &SchedChoice) -> zbus::Result<()> {
-    if devbox::is(to) {
-        if let Ok(loader) = loader(bus).await {
-            if current(&loader).await.is_ok_and(|c| c != SchedChoice::Eevdf) {
-                loader.stop_scheduler().await?;
-            }
-        }
-        return devbox::start(bus).await;
-    }
-    if devbox::running() {
-        devbox::stop(bus).await?;
-        if *to == SchedChoice::Eevdf {
-            return Ok(());
-        }
-    }
-    switch(&loader(bus).await?, to).await
-}
-
-/// Schedulers scx_loader can start (e.g. `scx_bpfland`), each with the
-/// modes it has configured.
-pub async fn supported_schedulers(bus: &zbus::Connection) -> zbus::Result<Vec<(String, Vec<u32>)>> {
-    let loader = loader(bus).await?;
-    let mut out = Vec::new();
-    for name in loader.supported_schedulers().await? {
-        let modes = loader.scheduler_modes(&name).await.unwrap_or_default();
-        out.push((name, modes));
-    }
-    Ok(out)
-}
-
-async fn loader(bus: &zbus::Connection) -> zbus::Result<LoaderProxy<'static>> {
-    LoaderProxy::builder(bus)
-        .cache_properties(zbus::proxy::CacheProperties::No)
-        .build()
-        .await
-}
-
-async fn current(loader: &LoaderProxy<'_>) -> zbus::Result<SchedChoice> {
-    let name = loader.current_scheduler().await?;
-    if name == "unknown" || name.is_empty() {
-        return Ok(SchedChoice::Eevdf);
-    }
-    Ok(SchedChoice::Ext { name, mode: loader.scheduler_mode().await? })
-}
-
-async fn switch(loader: &LoaderProxy<'_>, to: &SchedChoice) -> zbus::Result<()> {
-    match to {
-        SchedChoice::Eevdf => loader.stop_scheduler().await,
-        SchedChoice::Ext { name, mode } => loader.switch_scheduler(name, *mode).await,
+    match (to, devbox::running()) {
+        (SchedChoice::Eevdf, true) => devbox::stop(bus).await,
+        (SchedChoice::Devbox(_), false) => devbox::start(bus).await,
+        _ => Ok(()),
     }
 }
 
-/// Status line for a sched_ext scheduler the kernel runs while scx_loader
-/// (`loader`) reports none, i.e. one started outside scdr and scx_loader.
-fn external_scheduler(loader: &SchedChoice, kernel: Option<&crate::system::SchedExt>) -> Option<String> {
+/// Status line for a sched_ext scheduler other than scx_devbox, which scdr
+/// leaves alone.
+fn external_scheduler() -> Option<String> {
+    external_line(crate::system::sched_ext().as_ref())
+}
+
+fn external_line(kernel: Option<&crate::system::SchedExt>) -> Option<String> {
     let kernel = kernel.filter(|k| k.is_active())?;
-    if *loader != SchedChoice::Eevdf {
+    if devbox::is_devbox(kernel) {
         return None;
     }
     let name = kernel.ops.as_deref().unwrap_or("unknown");
@@ -310,22 +280,19 @@ mod tests {
     }
 
     #[test]
-    fn reports_scheduler_started_outside_scx_loader() {
-        use super::{SchedChoice, external_scheduler};
+    fn reports_scheduler_started_outside_scdr() {
         use crate::system::SchedExt;
         let ext = |state: &str, ops: Option<&str>| SchedExt {
             state: state.into(),
             ops: ops.map(Into::into),
         };
-        let devbox = ext("enabled", Some("devbox"));
+        let lavd = ext("enabled", Some("lavd_1.1.0_x86_64"));
         assert_eq!(
-            external_scheduler(&SchedChoice::Eevdf, Some(&devbox)).as_deref(),
-            Some("sched_ext: devbox (started outside scdr; left alone)")
+            super::external_line(Some(&lavd)).as_deref(),
+            Some("sched_ext: lavd_1.1.0_x86_64 (started outside scdr; left alone)")
         );
-        // scx_loader's own scheduler, nothing loaded, or no sched_ext kernel.
-        let bpfland = SchedChoice::Ext { name: "scx_bpfland".into(), mode: 0 };
-        assert_eq!(external_scheduler(&bpfland, Some(&devbox)), None);
-        assert_eq!(external_scheduler(&SchedChoice::Eevdf, Some(&ext("disabled", None))), None);
-        assert_eq!(external_scheduler(&SchedChoice::Eevdf, None), None);
+        assert_eq!(super::external_line(Some(&ext("enabled", Some("devbox")))), None);
+        assert_eq!(super::external_line(Some(&ext("disabled", None))), None);
+        assert_eq!(super::external_line(None), None);
     }
 }

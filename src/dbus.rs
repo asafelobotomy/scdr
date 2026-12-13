@@ -190,9 +190,8 @@ impl Daemon {
         Ok(what)
     }
 
-    /// Runs `scheduler` ("bpfland:gaming", or "eevdf" for none) until
-    /// EndSchedulerTrial, without saving it. scdr leaves it running as a
-    /// hand pick meanwhile.
+    /// Runs `scheduler` ("devbox:gaming", "devbox" for the automatic mode,
+    /// or "eevdf" for none) until EndSchedulerTrial, without saving it.
     async fn try_scheduler(
         &self,
         scheduler: String,
@@ -201,19 +200,16 @@ impl Daemon {
     ) -> zbus::fdo::Result<()> {
         let choice: SchedChoice = scheduler.parse().map_err(zbus::fdo::Error::InvalidArgs)?;
         authorize(&header, conn).await?;
-        let was = self.trial.lock().unwrap().as_ref().map(|(_, was)| was.clone());
-        let was = match was {
-            Some(w) => w,
-            None => policy::current_scheduler(conn).await?,
-        };
+        let was = self.trial.lock().unwrap().as_ref().map(|(_, was)| *was);
+        let was = was.unwrap_or_else(policy::current_scheduler);
         policy::switch_scheduler(conn, &choice).await?;
+        *policy::TRIAL.lock().unwrap() = Some(choice);
         tracing::info!("trying scheduler {choice} from the widget (was {was})");
         *self.trial.lock().unwrap() = Some((choice, was));
         Ok(())
     }
 
-    /// Ends a trial: puts back the scheduler it replaced and lets scdr's
-    /// policy choose again.
+    /// Ends a trial: scdr's own choice applies again at its next step.
     async fn end_scheduler_trial(
         &self,
         #[zbus(header)] header: Header<'_>,
@@ -223,9 +219,9 @@ impl Daemon {
         let Some((_, was)) = self.trial.lock().unwrap().take() else {
             return Ok(());
         };
-        policy::switch_scheduler(conn, &was).await?;
+        *policy::TRIAL.lock().unwrap() = None;
         policy::FORGET_OVERRIDE.store(true, std::sync::atomic::Ordering::Relaxed);
-        tracing::info!("scheduler trial ended; back to {was}");
+        tracing::info!("scheduler trial ended (was {was}); scdr's own choice applies again");
         Ok(())
     }
 
@@ -246,22 +242,21 @@ impl Daemon {
 }
 
 /// Everything the widget's settings pages show, as JSON: the settings layer,
-/// the merged files below it, and the schedulers scx_loader offers.
-async fn settings_json(d: &Daemon, conn: &zbus::Connection) -> zbus::fdo::Result<String> {
+/// the merged files below it, and scdr's scheduler with its modes.
+async fn settings_json(d: &Daemon, _conn: &zbus::Connection) -> zbus::fdo::Result<String> {
     let failed = |e: crate::config::ConfigError| zbus::fdo::Error::Failed(e.to_string());
-    let (schedulers, scx_error) = match policy::supported_schedulers(conn).await {
-        Ok(s) => (crate::schedulers::inventory(s), None),
-        Err(e) => (crate::schedulers::inventory(Vec::new()), Some(e.to_string())),
-    };
-    let current = policy::current_scheduler(conn).await.ok().map(|c| c.to_string());
     let trial = d.trial.lock().unwrap().as_ref().map(|(t, w)| (t.to_string(), w.to_string()));
+    let (current, mode) = {
+        let svc = d.service.lock().unwrap();
+        (policy::current_scheduler().to_string(), svc.devbox_mode().map(|m| m.name()))
+    };
     let json = serde_json::json!({
         "layer_file": d.paths.layer(),
         "layer": d.paths.layer_document().map_err(failed)?,
         "base": d.paths.base_document().map_err(failed)?,
-        "schedulers": schedulers,
-        "scx_loader_error": scx_error,
+        "scheduler": crate::schedulers::inventory(),
         "current_scheduler": current,
+        "current_mode": mode,
         "trial": trial.map(|(trying, was)| serde_json::json!({"trying": trying, "was": was})),
         "modes": crate::config::policy::MODES,
         "power_profiles": ["power-saver", "balanced", "performance"],

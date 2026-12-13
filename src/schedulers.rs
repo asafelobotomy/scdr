@@ -1,52 +1,48 @@
-//! The sched_ext schedulers the widget's Schedulers page lists: what
-//! scx_loader supports (plus scx_devbox), whether each binary is installed, and a short
-//! description for the well-known ones.
+//! What the settings pages show about scdr's scheduler: whether scx_devbox
+//! is installed and can run here, and what each of its modes is for.
 
-use crate::config::policy::MODES;
+use crate::config::policy::Mode;
 use serde::Serialize;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct SchedulerInfo {
-    /// Short name as the config takes it, e.g. `bpfland`.
-    pub name: String,
+    /// Short name as the config takes it.
+    pub name: &'static str,
     pub installed: bool,
-    /// Modes scx_loader has configured for it, e.g. `["auto", "gaming"]`.
-    pub modes: Vec<&'static str>,
-    pub description: Option<&'static str>,
+    /// The kernel can run sched_ext schedulers.
+    pub supported: bool,
+    pub description: &'static str,
+    pub modes: Vec<ModeInfo>,
 }
 
-/// `supported` comes from scx_loader: full names and configured mode numbers.
-/// scx_devbox, which scdr runs from its own unit, is added when installed.
-pub fn inventory(supported: Vec<(String, Vec<u32>)>) -> Vec<SchedulerInfo> {
-    let mut out = from_loader(supported);
-    if crate::policy::devbox::installed() && !out.iter().any(|s| s.name == "devbox") {
-        out.push(SchedulerInfo {
-            name: "devbox".into(),
-            installed: true,
-            modes: vec![MODES[0]],
-            description: describe("devbox"),
-        });
+#[derive(Debug, Clone, Serialize)]
+pub struct ModeInfo {
+    pub name: &'static str,
+    pub label: &'static str,
+    pub description: &'static str,
+}
+
+pub fn inventory() -> SchedulerInfo {
+    SchedulerInfo {
+        name: "devbox",
+        installed: crate::policy::devbox::installed(),
+        supported: crate::system::sched_ext().is_some(),
+        description: "scdr's own scheduler: the focused app and short tasks first, builds and indexers wait, \
+                      and it follows what scdr knows about each program. Its mode changes on the fly.",
+        modes: Mode::ALL.iter().map(|m| mode_info(*m)).collect(),
     }
-    out
 }
 
-fn from_loader(supported: Vec<(String, Vec<u32>)>) -> Vec<SchedulerInfo> {
-    supported
-        .into_iter()
-        .map(|(full, modes)| {
-            let name = full.strip_prefix("scx_").unwrap_or(&full).to_owned();
-            let mut modes: Vec<&'static str> = modes.iter().filter_map(|m| MODES.get(*m as usize).copied()).collect();
-            if modes.is_empty() {
-                modes.push(MODES[0]);
-            }
-            SchedulerInfo {
-                installed: on_path(&full),
-                description: describe(&name),
-                modes,
-                name,
-            }
-        })
-        .collect()
+pub fn mode_info(m: Mode) -> ModeInfo {
+    let (label, description) = match m {
+        Mode::Auto => ("Automatic", "scdr picks: gaming while a game runs, power saving on the power-saver profile, throughput while the screen is locked, desktop otherwise."),
+        Mode::Desktop => ("Desktop", "Balanced: the focused app and short tasks stay quick while builds use what is left."),
+        Mode::Gaming => ("Gaming", "Shorter slices and a higher frequency floor for the game; background work waits longer."),
+        Mode::Throughput => ("Throughput", "Longer slices and fewer preemptions so builds and batch jobs finish sooner."),
+        Mode::Powersave => ("Power saving", "Lower frequency targets and fewer wake-ups; still keeps the focused app ahead."),
+        Mode::Lowlatency => ("Low latency", "The shortest slices and quickest preemption, for audio work; costs some throughput."),
+    };
+    ModeInfo { name: m.name(), label, description }
 }
 
 /// Whether an executable of this name is in `$PATH` (or /usr/bin).
@@ -55,29 +51,12 @@ pub fn on_path(bin: &str) -> bool {
     crate::uq_fs::on_path(bin) || crate::uq_fs::find_on_path_in(bin, std::ffi::OsStr::new("/usr/local/bin:/usr/bin")).is_some()
 }
 
-fn describe(name: &str) -> Option<&'static str> {
-    Some(match name {
-        "bpfland" => "Favours interactive tasks that sleep and wake often. A good general choice for desktops and games.",
-        "lavd" => "Latency-criticality aware virtual deadlines, built for gaming; has power-saving and performance modes.",
-        "rusty" => "General-purpose, with load balancing across CPU domains decided in user space.",
-        "rustland" => "Makes its scheduling decisions in a user-space Rust program; mostly a showcase.",
-        "flash" => "Earliest-deadline-first, aiming for fair and predictable latency.",
-        "cosmos" => "Lightweight and general-purpose, keeping tasks close to their caches.",
-        "p2dq" => "Pick-two load balancing over per-domain queues; versatile.",
-        "devbox" => "Built for low-end machines doing development with LLM agent apps; follows scdr's focus hints. Runs from its own unit, not scx_loader.",
-        "tickless" => "Cuts timer ticks on busy CPUs; meant for server and HPC work.",
-        _ => return None,
-    })
-}
-
 #[cfg(test)]
 mod tests {
     #[test]
-    fn names_and_modes() {
-        let inv = super::from_loader(vec![("scx_bpfland".into(), vec![0, 1]), ("scx_new".into(), vec![])]);
-        assert_eq!(inv[0].name, "bpfland");
-        assert_eq!(inv[0].modes, vec!["auto", "gaming"]);
-        assert!(inv[0].description.is_some());
-        assert_eq!((inv[1].modes.clone(), inv[1].description), (vec!["auto"], None));
+    fn every_mode_is_described() {
+        let inv = super::inventory();
+        assert_eq!(inv.modes.len(), crate::config::policy::MODES.len());
+        assert!(inv.modes.iter().all(|m| !m.label.is_empty() && !m.description.is_empty()));
     }
 }

@@ -4,7 +4,7 @@
   "power_profile": "balanced",
   "cpu_pressure": 34.2,
   "pressure_active": false,
-  "scheduler": ["bpfland", "auto"],
+  "scheduler": ["sched_ext: devbox (by scdr)", "devbox mode: desktop (desktop)"],
   "roles": [
     ["foreground", "desktop", true],
     ["audio", "realtime", true],

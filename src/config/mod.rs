@@ -251,7 +251,11 @@ impl Config {
             })?;
             sources.push((path, text));
         }
-        Self::from_sources(sources)
+        let config = Self::from_sources(sources)?;
+        for note in &config.sched_ext.legacy {
+            tracing::warn!("[SCDR-028] {note}");
+        }
+        Ok(config)
     }
 
     /// Builds a config from `(path, contents)` pairs, lowest precedence first.

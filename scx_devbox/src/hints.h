@@ -11,6 +11,7 @@
  *   apps <cgroup path>    a user's app.slice
  *   neutral <cgroup path> neither focused nor background (an agent app's
  *                         tools slice), though inside app.slice
+ *   mode <name>           the scheduler's mode (modes.h); none = desktop
  *
  * The loader resolves each path to its cgroup id (the inode number of its
  * cgroupfs directory, which is what the kernel uses as the id), stores the
@@ -30,7 +31,8 @@
 #define HINTS_FILE	HINTS_DIR "/" HINTS_NAME
 #define API_DIR		"/run/scx_devbox"
 #define HINTS_API	API_DIR "/api"
-#define HINTS_API_VERSION "1\n"
+/* 2: takes `mode` lines. scdr accepts 1 and 2; a 1 loader skips the line. */
+#define HINTS_API_VERSION "2\n"
 
 /* Depth of a cgroup path: "/a/b.slice/c.scope" is level 3. */
 static unsigned int cgroup_level(const char *path)
@@ -63,6 +65,7 @@ static void hints_load(struct scx_devbox *skel, bool verbose_log)
 	__u64 focus[MAX_HINTS] = { 0 }, apps[MAX_HINTS] = { 0 }, neutral[MAX_HINTS] = { 0 };
 	__u32 focus_lv[MAX_HINTS] = { 0 }, apps_lv[MAX_HINTS] = { 0 }, neutral_lv[MAX_HINTS] = { 0 };
 	unsigned int nf = 0, na = 0, nn = 0;
+	int mode = MODE_DESKTOP;
 	char line[4200];
 	FILE *f = fopen(HINTS_FILE, "r");
 
@@ -75,6 +78,13 @@ static void hints_load(struct scx_devbox *skel, bool verbose_log)
 		if (!path)
 			continue;
 		*path++ = 0;
+		if (!strcmp(line, "mode")) {
+			int m = mode_by_name(path);
+
+			if (m >= 0)
+				mode = m;
+			continue;
+		}
 		if (!cgroup_id(path, &id))
 			continue;
 		if (!strcmp(line, "focus") && nf < MAX_HINTS) {
@@ -98,6 +108,11 @@ static void hints_load(struct scx_devbox *skel, bool verbose_log)
 		skel->bss->apps_level[i] = apps_lv[i];
 		skel->bss->neutral_cgid[i] = neutral[i];
 		skel->bss->neutral_level[i] = neutral_lv[i];
+	}
+	if ((int)skel->data->tune.mode != mode) {
+		skel->data->tune = mode_tune(&base_tune, mode);
+		printf("mode: %s\n", mode_names[mode]);
+		fflush(stdout);
 	}
 	/* Publish after the ids: tasks recompute their class on the new gen. */
 	__atomic_add_fetch(&skel->bss->hints_gen, 1, __ATOMIC_RELEASE);

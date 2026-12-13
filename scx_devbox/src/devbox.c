@@ -21,6 +21,12 @@ typedef __s64 s64;
 #include <bpf/libbpf.h>
 #include "devbox.h"
 #include "devbox.bpf.skel.h"
+
+/* The options: the desktop mode, which scdr's modes scale (modes.h). */
+static struct devbox_tune base_tune;
+static bool verbose;
+
+#include "modes.h"
 #include "hints.h"
 #include "stats.h"
 
@@ -29,7 +35,6 @@ typedef __s64 s64;
 #define SCX_ECODE_ACT_RESTART (1ULL << 48)
 
 static volatile sig_atomic_t stop;
-static bool verbose;
 
 static void usage(const char *prog)
 {
@@ -184,6 +189,7 @@ static enum run_result run(const struct scx_devbox__rodata *cfg, int ncpu,
 	}
 	*skel->rodata = *cfg;
 	skel->rodata->nr_cpus = ncpu;
+	skel->data->tune = base_tune;
 	/* Lets the kernel refuse us if a CPU came or went while loading. */
 	skel->struct_ops.devbox_ops->hotplug_seq = read_hotplug_seq();
 
@@ -201,9 +207,9 @@ static enum run_result run(const struct scx_devbox__rodata *cfg, int ncpu,
 
 	printf("scx_devbox running on %d CPUs (slice %llu us, batch %llu us, "
 	       "batch threshold %llu us)\n", ncpu,
-	       (unsigned long long)cfg->slice_ns / 1000,
-	       (unsigned long long)cfg->batch_slice_ns / 1000,
-	       (unsigned long long)cfg->batch_thresh_ns / 1000);
+	       (unsigned long long)base_tune.slice_ns / 1000,
+	       (unsigned long long)base_tune.batch_slice_ns / 1000,
+	       (unsigned long long)base_tune.batch_thresh_ns / 1000);
 	fflush(stdout);
 
 	hints_announce();
@@ -294,20 +300,21 @@ int main(int argc, char **argv)
 		return 1;
 	}
 	cfg = *skel->rodata;
+	base_tune = skel->data->tune;
 	scx_devbox__destroy(skel);
 
 	while ((opt = getopt_long(argc, argv, "s:m:b:t:H:w:l:p:nFi:vh", opts,
 				  NULL)) != -1) {
 		switch (opt) {
-		case 's': cfg.slice_ns = parse_ull(optarg, "slice") * 1000; break;
-		case 'm': cfg.slice_min_ns = parse_ull(optarg, "slice-min") * 1000; break;
-		case 'b': cfg.batch_slice_ns = parse_ull(optarg, "batch-slice") * 1000; break;
-		case 't': cfg.batch_thresh_ns = parse_ull(optarg, "batch-thresh") * 1000; break;
-		case 'H': cfg.hint_thresh_mult = parse_ull(optarg, "hint-thresh-mult"); break;
-		case 'w': cfg.batch_max_wait_ns = parse_ull(optarg, "batch-max-wait") * 1000000; break;
-		case 'l': cfg.lag_ns = parse_ull(optarg, "lag") * 1000; break;
-		case 'p': cfg.batch_min_run_ns = parse_ull(optarg, "batch-min-run") * 1000; break;
-		case 'n': cfg.preempt_batch = false; break;
+		case 's': base_tune.slice_ns = parse_ull(optarg, "slice") * 1000; break;
+		case 'm': base_tune.slice_min_ns = parse_ull(optarg, "slice-min") * 1000; break;
+		case 'b': base_tune.batch_slice_ns = parse_ull(optarg, "batch-slice") * 1000; break;
+		case 't': base_tune.batch_thresh_ns = parse_ull(optarg, "batch-thresh") * 1000; break;
+		case 'H': base_tune.hint_thresh_mult = parse_ull(optarg, "hint-thresh-mult"); break;
+		case 'w': base_tune.batch_max_wait_ns = parse_ull(optarg, "batch-max-wait") * 1000000; break;
+		case 'l': base_tune.lag_ns = parse_ull(optarg, "lag") * 1000; break;
+		case 'p': base_tune.batch_min_run_ns = parse_ull(optarg, "batch-min-run") * 1000; break;
+		case 'n': base_tune.preempt_batch = 0; break;
 		case 'F': cfg.cpufreq_ctl = false; break;
 		case 'i': stats_secs = parse_ull(optarg, "stats"); break;
 		case 'v': verbose = true; break;
@@ -315,8 +322,8 @@ int main(int argc, char **argv)
 		default:  usage(argv[0]); return 2;
 		}
 	}
-	if (cfg.slice_min_ns > cfg.slice_ns || !cfg.slice_ns ||
-	    !cfg.batch_thresh_ns || !cfg.hint_thresh_mult) {
+	if (base_tune.slice_min_ns > base_tune.slice_ns || !base_tune.slice_ns ||
+	    !base_tune.batch_thresh_ns || !base_tune.hint_thresh_mult) {
 		fprintf(stderr, "slices, threshold and multiplier must be non-zero "
 			"and slice-min <= slice\n");
 		return 2;

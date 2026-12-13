@@ -54,39 +54,19 @@ function trialText(trial) {
     return "Trying " + trial.trying + " (was " + trial.was + "). It isn't saved; stop the trial to go back.";
 }
 
-// The extra schedulers' state, in a line, or "" when there is nothing to say.
-function loaderText(settings) {
-    if (!settings || settings.loaderError === "")
+// What runs now, in a line: "scx_devbox, Gaming", "Kernel default", or why scx_devbox can't run.
+function runningText(settings) {
+    if (!settings || settings.currentScheduler === "")
         return "";
-    if (settings.installed.length === 0)
-        return "No extra schedulers are installed.";
-    return "Only the schedulers scdr runs itself can be used right now. Install the scheduler tools for the others.";
-}
-
-// What `scdrctl schedulers which` printed, as a known installer name, or "".
-function installerOf(result) {
-    if (!result || result.error || typeof result.output !== "string")
-        return "";
-    var word = result.output.trim();
-    return ["pamac", "packagekit", "terminal"].indexOf(word) >= 0 ? word : "";
-}
-
-function installerLabel(name) {
-    switch (name) {
-    case "pamac": return "Installs with Pamac.";
-    case "packagekit": return "Installs with PackageKit.";
-    case "terminal": return "Installs with pacman in a terminal window.";
-    default: return "No installer found: install scx-scheds and scx-tools with your package manager.";
+    var now = settings.currentScheduler + (settings.currentMode !== "" ? ", " + settings.currentMode : "");
+    var why = "";
+    if (settings.currentScheduler === "Kernel default" && settings.schedExt) {
+        if (!settings.devbox.supported)
+            why = " This kernel can't run scx_devbox (linux-zen and linux-cachyos can).";
+        else if (!settings.devbox.installed)
+            why = " scx_devbox isn't installed: install the scx-devbox package.";
     }
-}
-
-// The line to show after an installer run, or "" when the person cancelled.
-function installResult(result) {
-    if (result && result.cancelled)
-        return "";
-    if (result && result.error)
-        return Logic.writeError(result);
-    return "Done.";
+    return "Running now: " + now + "." + why;
 }
 
 function cardText(card) {
