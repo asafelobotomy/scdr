@@ -228,6 +228,14 @@ nice = 15
 io = "be:7"
 oom_score_adj = 500
 
+# Thumbnailers a file manager starts, one per file (uQportal runs the
+# installed *.thumbnailer programs, as Nautilus and Thunar do). They run inside
+# the app's own unit, so the profile sets no unit weights: those would slow the
+# app's window too.
+[profile.thumbnailer]
+inherit = "build"
+nice = 10
+
 # Torrent and download clients: long transfers you don't watch. Batch keeps
 # their CPU work from preempting interactive tasks, and idle IO keeps their
 # disk writes out of everything else's way; the network rate is unaffected.
@@ -343,6 +351,10 @@ name = [
     # uQ's download manager daemon (hauler). uQbit's engine is qbittorrent-nox.
     "haulerd",
 ]
+
+[[rule]]
+profile = "thumbnailer"
+name = ["*-thumbnailer", "ffmpegthumbnailer"]
 
 [[rule]]
 profile = "indexer"

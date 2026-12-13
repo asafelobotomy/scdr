@@ -6,6 +6,7 @@
 
 - **uQ Tasks can set an app's priority again.** The system bus policy didn't let `SetAppProfile` through, so the bus refused it for everyone but root before scdrd (and polkit) saw it, and uQ Tasks' Priority dialog always ended as "cancelled". A test now checks that every method on `org.scdr.Daemon1` is in the policy.
 - Screen recorders (wf-recorder, which uQ's Shift+Print recording uses, gpu-screen-recorder, wl-screenrec, OBS, Kooha) get a new `capture` profile (nice -4, IO be:2), so a recording doesn't drop frames while you work in another app under CPU pressure.
+- Thumbnailers (`*-thumbnailer`, `ffmpegthumbnailer`), which uQportal starts for each file in a folder, get a new `thumbnailer` profile (batch, nice 10, IO be:7, no unit weights), so a folder of videos doesn't slow the window showing it.
 - ClamAV's on-access scanner (`clamonacc`, `clamd`) is never touched: with on-access prevention every file an app opens waits for it, so demoting it with other system services slowed every app.
 
 ## 0.8.1 — 2026-12-11
