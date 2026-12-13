@@ -52,6 +52,11 @@ name = [
     # Userspace OOM killers must keep up when memory runs out, not be
     # demoted with other system services (systemd-oomd is covered above).
     "earlyoom", "nohang",
+    # ClamAV's on-access scanner: with OnAccessPrevention every file an app
+    # opens waits for clamonacc and the system clamd to answer, so demoting
+    # them slows every app. oysterAV's own scan engine (also clamd) sets its
+    # own priority in its unit, which scdr leaves to it anyway.
+    "clamonacc", "clamd",
     # The network path: a firewall that holds each new connection until it
     # answers, userspace VPNs that carry the traffic, DNS resolvers, and the
     # services that keep the link up. As system services they would wait
@@ -192,6 +197,12 @@ cpu_weight = 300
 nice = -4
 slice_us = 1000
 
+# Screen and audio recorders: a live capture that waits behind busy CPUs drops
+# frames. Like an audio client, but for the whole recording, sound or not.
+[profile.capture]
+nice = -4
+io = "be:2"
+
 [profile.background]
 nice = 5
 cpu_weight = 50
@@ -216,6 +227,14 @@ sched = "batch"
 nice = 15
 io = "be:7"
 oom_score_adj = 500
+
+# Thumbnailers a file manager starts, one per file (uQportal runs the
+# installed *.thumbnailer programs, as Nautilus and Thunar do). They run inside
+# the app's own unit, so the profile sets no unit weights: those would slow the
+# app's window too.
+[profile.thumbnailer]
+inherit = "build"
+nice = 10
 
 # Torrent and download clients: long transfers you don't watch. Batch keeps
 # their CPU work from preempting interactive tasks, and idle IO keeps their
@@ -279,6 +298,17 @@ exe = [
 profile = "game"
 cmdline = ["*/steamapps/common/*"]
 
+# Screen recorders (uQ's Shift+Print uq-record runs wf-recorder) and OBS:
+# a recording keeps going while you work in other apps, which the background
+# role would otherwise slow under CPU pressure. By path under /usr, like the
+# other profiles that raise priority.
+[[rule]]
+profile = "capture"
+exe = [
+    "/usr/*/wf-recorder", "/usr/*/gpu-screen-recorder", "/usr/*/wl-screenrec",
+    "/usr/*/obs", "/usr/*/kooha",
+]
+
 # Emulators (romforge starts these, and Steam, ES-DE or a menu may too):
 # a running emulator is a game, focused or not.
 [[rule]]
@@ -321,6 +351,10 @@ name = [
     # uQ's download manager daemon (hauler). uQbit's engine is qbittorrent-nox.
     "haulerd",
 ]
+
+[[rule]]
+profile = "thumbnailer"
+name = ["*-thumbnailer", "ffmpegthumbnailer"]
 
 [[rule]]
 profile = "indexer"
