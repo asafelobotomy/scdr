@@ -49,7 +49,7 @@ Item {
             verify(h.findLabel("realtime · apps playing sound") !== null);
             verify(h.findLabel("CPU busy: 34 %") !== null);
             verify(h.findLabel("2 apps are boosted now") !== null);
-            verify(h.findLabel("Running now: bpfland") !== null);
+            verify(h.findLabel("Running now: scx_devbox, Desktop.") !== null);
             verify(h.findLabel("steam* → game") !== null);
             verify(h.findLabel("0.4.2") !== null && h.findLabel("2 h") !== null, "the facts from Status");
         }
@@ -187,7 +187,7 @@ Item {
             const doc = JSON.parse(h.writes()[0][2][0]);
             compare(doc.rule.length, 4);
             compare(doc.rule[3], { profile: "desktop", name: "kate" });
-            compare(doc.sched_ext.power.performance, "lavd");
+            compare(doc.sched_ext.power.performance, "devbox:throughput");
         }
 
         function test_rule_remove_asks_first() {
@@ -215,25 +215,27 @@ Item {
             load();
             loaded();
             const combo = h.findNamed("scheduler-default");
-            tryVerify(() => combo.model.length === 6);
-            compare(combo.model, ["Not set (Kernel default)", "Kernel default", "bpfland", "bpfland (gaming)", "lavd", "devbox"]);
-            tryCompare(combo, "currentIndex", 2);
-            h.pick(combo, "lavd");
+            tryVerify(() => combo.model.length === 8);
+            compare(combo.model, ["Not set (scx_devbox, Automatic)", "scx_devbox, Automatic (recommended)", "scx_devbox, Desktop",
+                                  "scx_devbox, Gaming", "scx_devbox, Throughput", "scx_devbox, Power saving",
+                                  "scx_devbox, Low latency", "Kernel default"]);
+            tryCompare(combo, "currentIndex", 1);
+            h.pick(combo, "scx_devbox, Gaming");
             tryVerify(() => h.writes().length === 1);
             const doc = JSON.parse(h.writes()[0][2][0]);
-            compare(doc.sched_ext.default, "lavd");
+            compare(doc.sched_ext.default, "devbox:gaming");
             compare(doc.sched_ext.enable, true);
-            compare(doc.sched_ext.power.performance, "lavd");
+            compare(doc.sched_ext.power.performance, "devbox:throughput");
         }
 
         function test_scheduler_failure_restores() {
             load({ dbus: { "SetSettings": { error: "org.freedesktop.DBus.Error.AccessDenied: not authorized" } } });
             loaded();
             const combo = h.findNamed("scheduler-default");
-            tryVerify(() => combo.model.length === 6);
+            tryVerify(() => combo.model.length === 8);
             h.pick(combo, "Kernel default");
             tryVerify(() => h.findLabel("You need to enter your password to change this.") !== null);
-            tryVerify(() => combo.currentIndex === 2);
+            tryVerify(() => combo.currentIndex === 1);
         }
 
         function test_a_settings_document_too_big_makes_no_call() {

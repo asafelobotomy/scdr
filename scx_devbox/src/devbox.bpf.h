@@ -19,16 +19,29 @@
 #define SCHED_IDLE	5
 #define NICE_0_PRIO	120
 
-/* Tunables, set by the loader before load. */
-const volatile u64 slice_ns = 3000000ULL;	   /* interactive slice */
-const volatile u64 slice_min_ns = 500000ULL;	   /* floor under load */
-const volatile u64 batch_slice_ns = 12000000ULL;   /* long, cache-friendly */
-const volatile u64 batch_thresh_ns = 8000000ULL;   /* avg burst => batch */
-const volatile u32 hint_thresh_mult = 4;	   /* x threshold if hinted */
-const volatile u64 batch_max_wait_ns = 60000000ULL; /* per-CPU starvation guard */
-const volatile u64 lag_ns = 20000000ULL;	   /* max sleep credit */
-const volatile bool preempt_batch = true;
-const volatile u64 batch_min_run_ns = 1000000ULL; /* before preemptible */
+/*
+ * Tunables (devbox.h): these defaults are the desktop mode; the loader
+ * overwrites them from its options before load and on each mode change.
+ */
+struct devbox_tune tune = {
+	.slice_ns = 3000000ULL,
+	.slice_min_ns = 500000ULL,
+	.batch_slice_ns = 12000000ULL,
+	.batch_thresh_ns = 8000000ULL,
+	.batch_max_wait_ns = 60000000ULL,
+	.lag_ns = 20000000ULL,
+	.batch_min_run_ns = 1000000ULL,
+	.focus_bonus_ns = 3000000ULL,
+	.hint_thresh_mult = 4,
+	.focus_thresh_mult = 2,	/* 2 x 8 ms is about a frame */
+	.bg_factor_pct = 50,
+	.perf_floor_hinted = 768,	/* 75% */
+	.perf_headroom_pct = 25,
+	.preempt_batch = 1,
+	.mode = MODE_DESKTOP,
+};
+
+/* Set by the loader before load. */
 const volatile u32 nr_cpus = 1;
 
 /*
@@ -105,7 +118,7 @@ static __always_inline u64 scale_inv(u64 v, u32 w)
 /* scdr writes slice_us through sched_setattr; that sets se.custom_slice. */
 static __always_inline bool has_latency_hint(struct task_struct *p)
 {
-	return p->se.custom_slice && p->se.slice < slice_ns * 2;
+	return p->se.custom_slice && p->se.slice < tune.slice_ns * 2;
 }
 
 /* nice < 0 or a latency hint: scdr (or someone) asked for responsiveness. */
@@ -120,7 +133,7 @@ static __always_inline bool batch_preemptible(struct task_struct *p, u32 cpu,
 	u64 since = cpu_batch_since[CPU_IDX(cpu)];
 
 	/* Let a batch task keep at least batch_min_run_ns: no thrashing. */
-	return since && now - since >= batch_min_run_ns &&
+	return since && now - since >= tune.batch_min_run_ns &&
 	       bpf_cpumask_test_cpu(cpu, p->cpus_ptr);
 }
 

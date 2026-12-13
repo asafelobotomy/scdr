@@ -29,10 +29,6 @@ enum focus_class {
 	FC_APP_BG,	/* in a user's apps, not focused */
 };
 
-const volatile u64 focus_bonus_ns = 3000000ULL;
-/* Burst threshold multiplier in the focused app: 2 x 8 ms is about a frame. */
-const volatile u32 focus_thresh_mult = 2;
-const volatile u32 bg_factor_pct = 50;
 
 /* Written by the loader; zero ids are unused slots. */
 u64 focus_cgid[MAX_HINTS];
@@ -142,7 +138,7 @@ static __always_inline u32 focus_weight(u8 fc, u32 weight, bool count)
 	if (fc == FC_APP_BG && contended()) {
 		if (count)
 			stat_inc(DST_BG_DAMPED);
-		weight = weight * bg_factor_pct / 100;
+		weight = weight * tune.bg_factor_pct / 100;
 		return weight ? weight : 1;
 	}
 	return weight;
@@ -153,7 +149,7 @@ static __always_inline u64 focus_deadline(u8 fc, u64 deadline)
 	if (fc != FC_FOCUS)
 		return deadline;
 	stat_inc(DST_FOCUS);
-	return deadline - focus_bonus_ns;
+	return deadline - tune.focus_bonus_ns;
 }
 
 #endif

@@ -8,23 +8,24 @@ system_units = ["scdrd.service"]
 [[code]]
 id = "SCDR-001"
 severity = "warn"
+retired = true
 title = "sched_ext schedulers can't be switched"
-means = "scdr couldn't reach scx_loader, the service that loads sched_ext schedulers, so profiles that pick a scheduler keep the kernel's default one."
-fix = "Install scx-tools (sudo pacman -S scx-tools) and enable it: sudo systemctl enable --now scx_loader."
+means = "scdr couldn't reach scx_loader, the service that loads sched_ext schedulers, so profiles that pick a scheduler keep the kernel's default one. (scdr no longer uses scx_loader.)"
+fix = "Update scdr."
 
 [[code]]
 id = "SCDR-002"
 severity = "warn"
 title = "A scheduler couldn't be started"
-means = "scdr asked scx_loader for a sched_ext scheduler and it refused, so the running scheduler stays as it was."
-fix = "Run `scxctl get` to see what is loaded, and check that your kernel supports sched_ext (linux-zen and linux-cachyos do)."
+means = "scdr couldn't start or stop its own scheduler, scx_devbox, so the running scheduler stays as it was. scdr tries again a minute later."
+fix = "Run `journalctl -u scx_devbox` to see why, and check that your kernel supports sched_ext (linux-zen and linux-cachyos do)."
 
 [[code]]
 id = "SCDR-003"
 severity = "warn"
-title = "The scheduler from before couldn't be put back"
-means = "When a profile ended, scdr couldn't switch back to the scheduler that ran before it."
-fix = "Run `scxctl switch` with the one you want, or restart scx_loader."
+title = "scdr's scheduler couldn't be stopped"
+means = "On pause, scdr couldn't stop scx_devbox, so it keeps running."
+fix = "Run `sudo systemctl stop scx_devbox`, then `journalctl -u scx_devbox` to see why."
 
 [[code]]
 id = "SCDR-004"
@@ -193,3 +194,10 @@ severity = "warn"
 title = "Power profiles didn't answer"
 means = "power-profiles-daemon took too long to answer, so scdr can't follow the power profile for now. It asks again later."
 fix = "Check it with powerprofilesctl; restart it with sudo systemctl restart power-profiles-daemon."
+
+[[code]]
+id = "SCDR-028"
+severity = "warn"
+title = "A config file names a third-party scheduler"
+means = "scdr runs only its own scheduler, scx_devbox, now. A [sched_ext] choice such as lavd or bpfland was read as scx_devbox in the nearest mode."
+fix = "Change the line the message names to devbox (automatic) or devbox:<mode>, or remove it. Bindle's old scdr-sched-ext file is /etc/scdr/rules.d/40-bindle-sched-ext.toml."

@@ -1,13 +1,13 @@
 //! scdrd keeps answering on a busy bus while its loop waits on a slow peer, and still stops on
 //! SIGTERM.
 //!
-//! 2026-11-22: at boot, scdrd's loop waited on scx_loader while services started and the
+//! 2026-11-22: at boot, scdrd's loop waited on scx_loader (gone since 0.9.0) while services started and the
 //! NameOwnerChanged signals it subscribes to piled up. zbus stops reading a connection once one of
 //! its signal queues is full, so the answer the loop waited for never arrived: scdrd answered
 //! nothing (uQ's Scheduling page: "no answer within 2 s") and ignored SIGTERM.
 //!
-//! This runs a private dbus-daemon, a slow scx_loader and a systemd stub, starts scdrd on it in
-//! dry-run mode, connects 150 short-lived clients during scdrd's first scheduler check, and reads
+//! This runs a private dbus-daemon, a slow power-profiles-daemon and a systemd stub, starts scdrd
+//! on it in dry-run mode, connects 150 short-lived clients while scdrd waits on that peer, and reads
 //! `State`. Skipped when dbus-daemon isn't installed, unless `SCDR_TEST_DBUS=1` (CI sets it).
 
 use std::process::{Child, Command, Stdio};
@@ -21,25 +21,15 @@ impl Drop for Kill {
     }
 }
 
-struct SlowLoader;
+struct SlowPowerProfiles;
 
-#[zbus::interface(name = "org.scx.Loader")]
-impl SlowLoader {
+#[zbus::interface(name = "net.hadess.PowerProfiles")]
+impl SlowPowerProfiles {
     #[zbus(property)]
-    async fn current_scheduler(&self) -> String {
+    async fn active_profile(&self) -> String {
         tokio::time::sleep(Duration::from_secs(4)).await;
-        "unknown".into()
+        "balanced".into()
     }
-    #[zbus(property)]
-    fn scheduler_mode(&self) -> u32 {
-        0
-    }
-    #[zbus(property)]
-    fn supported_schedulers(&self) -> Vec<String> {
-        vec![]
-    }
-    fn switch_scheduler(&self, _name: &str, _mode: u32) {}
-    fn stop_scheduler(&self) {}
 }
 
 struct Systemd;
@@ -107,7 +97,7 @@ async fn answers_while_waiting_on_a_slow_peer() {
     .unwrap();
     std::fs::write(
         dir.join("etc/scdr.toml"),
-        "[sched_ext]\nenable = true\ndefault = \"scx_devbox\"\n",
+        "[sched_ext]\nenable = true\ndefault = \"devbox\"\n",
     )
     .unwrap();
     std::fs::copy(
@@ -135,8 +125,8 @@ async fn answers_while_waiting_on_a_slow_peer() {
     }
 
     let _peers = zbus::connection::Builder::address(addr.as_str())
-        .name("org.scx.Loader")
-        .serve_at("/org/scx/Loader", SlowLoader)
+        .name("net.hadess.PowerProfiles")
+        .serve_at("/net/hadess/PowerProfiles", SlowPowerProfiles)
         .name("org.freedesktop.systemd1")
         .serve_at("/org/freedesktop/systemd1", Systemd)
         .build()

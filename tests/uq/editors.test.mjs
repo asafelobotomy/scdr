@@ -50,35 +50,41 @@ test("set_path_sets_and_prunes", () => {
   assert.equal(L.lookup({}, ["constructor"]), undefined);
 });
 
-test("scheduler_slot_choices_include_devbox", () => {
+test("scheduler_slot_choices_are_devbox_modes", () => {
   const s = settings();
   const def = plain(S.slotChoices(s, "default"));
-  assert.deepEqual(def.map((c) => c.value), [null, "eevdf", "bpfland", "bpfland:gaming", "lavd", "devbox"]);
-  assert.deepEqual(def.map((c) => c.text), ["Not set (Kernel default)", "Kernel default", "bpfland", "bpfland (gaming)", "lavd", "devbox"]);
-  assert.equal(S.slotCurrent(s, "default"), "bpfland");
-  assert.equal(S.slotChoices(s, "gaming")[0].text, "Not set (lavd (gaming))");
+  assert.deepEqual(def.map((c) => c.value),
+    [null, "devbox", "devbox:desktop", "devbox:gaming", "devbox:throughput", "devbox:powersave", "devbox:lowlatency", "eevdf"]);
+  assert.deepEqual(def.slice(0, 3).map((c) => c.text),
+    ["Not set (scx_devbox, Automatic)", "scx_devbox, Automatic (recommended)", "scx_devbox, Desktop"]);
+  assert.equal(def.at(-1).text, "Kernel default");
+  assert.equal(S.slotCurrent(s, "default"), "devbox");
+  assert.equal(S.slotChoices(s, "gaming")[0].text, "Not set (scx_devbox, Gaming)");
   assert.equal(S.slotChoices(s, "balanced")[0].text, "Same as default");
-  assert.equal(S.slotCurrent(s, "performance"), "lavd");
+  assert.equal(S.slotCurrent(s, "performance"), "devbox:throughput");
   assert.equal(S.slotCurrent(s, "gaming"), null);
-  // A choice in the layer that isn't installed any more stays, marked.
-  const gone = L.parseSettings(JSON.stringify({ ...raw(), layer: { sched_ext: { gaming: "scx_rusty:auto" } } }));
-  assert.equal(S.slotCurrent(gone, "gaming"), "rusty");
-  assert.deepEqual(plain(S.slotChoices(gone, "gaming").at(-1)), { text: "rusty (not installed)", value: "rusty" });
+  // A third-party name from an older file stays, marked.
+  const old = L.parseSettings(JSON.stringify({ ...raw(), layer: { sched_ext: { gaming: "scx_lavd:gaming" } } }));
+  assert.equal(S.slotCurrent(old, "gaming"), "lavd:gaming");
+  assert.deepEqual(plain(S.slotChoices(old, "gaming").at(-1)), { text: "lavd:gaming (no longer used)", value: "lavd:gaming" });
   assert.deepEqual(plain(S.slotChoices(s, "bad slot")), []);
 });
 
 test("scheduler_slots_set_and_enable", () => {
-  let layer = edited((l) => S.setSlot(l, "gaming", "devbox"));
-  assert.deepEqual(layer.sched_ext, { enable: true, default: "bpfland", power: { performance: "lavd" }, gaming: "devbox" });
+  let layer = edited((l) => S.setSlot(l, "gaming", "devbox:lowlatency"));
+  assert.deepEqual(layer.sched_ext,
+    { enable: true, default: "devbox", power: { performance: "devbox:throughput" }, gaming: "devbox:lowlatency" });
   layer = edited((l) => S.setSlot(l, "performance", null));
-  assert.deepEqual(layer.sched_ext, { enable: true, default: "bpfland" });
+  assert.deepEqual(layer.sched_ext, { enable: true, default: "devbox" });
   const off = JSON.stringify({ layer: { sched_ext: { enable: false } } });
   assert.deepEqual(edited((l) => S.setSlot(l, "default", "eevdf"), off).sched_ext, { enable: false, default: "eevdf" });
-  assert.deepEqual(edited((l) => S.setSlot(l, "power-saver", "lavd:powersave"), off).sched_ext,
-    { enable: true, power: { "power-saver": "lavd:powersave" } });
+  assert.deepEqual(edited((l) => S.setSlot(l, "power-saver", "devbox:powersave"), off).sched_ext,
+    { enable: true, power: { "power-saver": "devbox:powersave" } });
   assert.deepEqual(edited((l) => S.setEnabled(l, false), off).sched_ext, { enable: false });
-  assert.equal(S.setSlot({}, "enable", "lavd").code, "BadSlot");
-  for (const bad of ["x:turbo", "a b", "eevdf:auto", 7]) assert.equal(S.setSlot({}, "default", bad).code, "BadScheduler");
+  assert.equal(S.setSlot({}, "enable", "devbox").code, "BadSlot");
+  for (const bad of ["lavd:gaming", "devbox:turbo", "devbox:auto", "a b", "eevdf:auto", 7]) {
+    assert.equal(S.setSlot({}, "default", bad).code, "BadScheduler", String(bad));
+  }
 });
 
 test("kernel_knobs", () => {
@@ -95,28 +101,21 @@ test("kernel_knobs", () => {
 });
 
 test("try_args", () => {
-  assert.equal(S.tryArg("devbox", "auto"), "devbox:auto");
-  assert.equal(S.tryArg("bpfland", "gaming"), "bpfland:gaming");
-  assert.equal(S.tryArg("lavd", ""), "lavd:auto");
-  for (const [n, m] of [["a b", "auto"], ["-x", "auto"], ["lavd", "turbo"], ["eevdf", "auto"], ["x".repeat(40), "auto"]]) {
-    assert.equal(S.tryArg(n, m), "", `${n}:${m}`);
-  }
+  assert.equal(S.tryArg("auto"), "devbox");
+  assert.equal(S.tryArg("gaming"), "devbox:gaming");
+  assert.equal(S.tryArg("eevdf"), "eevdf");
+  for (const bad of ["", "turbo", "lavd", null]) assert.equal(S.tryArg(bad), "", String(bad));
 });
 
-test("installer_and_loader_words", () => {
-  assert.equal(W.installerOf({ code: 0, output: "pamac\n" }), "pamac");
-  assert.equal(W.installerOf({ code: 0, output: "something\n" }), "");
-  assert.equal(W.installerOf({ code: 1, error: "exit 1: Error: no package installer found" }), "");
-  assert.equal(W.installResult({ code: 0, output: null }), "Done.");
-  assert.equal(W.installResult({ error: "Cancelled", cancelled: true }), "");
-  assert.equal(W.installResult({ code: 1, error: "exit 1: Error: no AUR helper\nmore" }), "exit 1: Error: no AUR helper");
+test("running_words", () => {
   const s = settings();
-  assert.equal(W.loaderText(s), "");
-  const only = L.parseSettings(JSON.stringify({ ...raw(), scx_loader_error: "no loader",
-    schedulers: [{ name: "devbox", modes: ["auto"], installed: true }] }));
-  assert.match(W.loaderText(only), /^Only the schedulers scdr runs itself/);
-  const none = L.parseSettings(JSON.stringify({ ...raw(), scx_loader_error: "no loader", schedulers: [] }));
-  assert.equal(W.loaderText(none), "No extra schedulers are installed.");
+  assert.equal(W.runningText(s), "Running now: scx_devbox, Gaming.");
+  const kernel = (over) => L.parseSettings(JSON.stringify({ ...raw(), current_scheduler: "eevdf", current_mode: null,
+    scheduler: { ...raw().scheduler, ...over } }));
+  assert.equal(W.runningText(kernel({})), "Running now: Kernel default.");
+  assert.match(W.runningText(kernel({ supported: false })), /can't run scx_devbox/);
+  assert.match(W.runningText(kernel({ installed: false })), /install the scx-devbox package/);
+  assert.equal(W.runningText(null), "");
 });
 
 test("roles_grid", () => {

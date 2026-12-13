@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## 0.9.0 — 2026-12-13
+
+- **scdr runs only its own scheduler, scx_devbox, and switches its mode on its own.** scx_loader and the third-party sched_ext schedulers (lavd, bpfland, rusty and the rest) are gone, and so is the installer for them (`scdrctl schedulers`). scx_devbox has five modes (desktop, gaming, throughput, powersave, lowlatency) that change a few of its tunables while it runs: no reload, no trip through the kernel's bypass mode, and every task keeps what the scheduler learnt about it. In the automatic mode (the default) scdr picks gaming while a GameMode game runs, powersave on the power-saver profile, throughput once every screen has been locked for 30 s, and desktop otherwise; you can pin a mode by default, while gaming or per power profile. Checked on Arch's 7.3.8 kernel in a VM: 1,000 mode switches under full load and the scheduler stayed loaded.
+- `[sched_ext]` is on by default and scdr depends on `scx-devbox`. On a kernel without sched_ext the Scheduling page says so and the kernel's own scheduler stays.
+- Older `[sched_ext]` choices that name a third-party scheduler (`lavd:gaming`, `bpfland`, Bindle's old `40-bindle-sched-ext.toml`) still load as the nearest devbox mode, with a warning (new problem code SCDR-028; SCDR-001 retired).
+- If scx_devbox is stopped by hand or ejected by the kernel, scdr leaves the kernel's own scheduler until its choice changes, and a failed start is retried once a minute instead of every two seconds. Restarting scdrd (an upgrade) no longer stops and restarts the scheduler; pausing still does.
+- The Scheduling page and the Plasma widget's Schedulers page show the running mode and why, list the modes with a Try button each, and drop the "Available schedulers" installer.
+
 ## 0.8.2 — 2026-12-13
 
 - **uQ Tasks can set an app's priority again.** The system bus policy didn't let `SetAppProfile` through, so the bus refused it for everyone but root before scdrd (and polkit) saw it, and uQ Tasks' Priority dialog always ended as "cancelled". A test now checks that every method on `org.scdr.Daemon1` is in the policy.

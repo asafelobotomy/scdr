@@ -26,7 +26,6 @@
 #define PERF_STEP	32		/* of SCX_CPUPERF_ONE: ~3% */
 
 const volatile bool cpufreq_ctl = true;
-const volatile u32 perf_floor_hinted = 768;	/* 75% for latency-hinted tasks */
 
 struct cpu_perf cpu_perf[MAX_CPUS];
 
@@ -78,9 +77,9 @@ static __always_inline void perf_tick(s32 cpu, bool hinted, u64 now)
 	c->busy = 0;
 	c->win_start = now;
 
-	target = min64((u64)c->util * 5 / 4, SCX_CPUPERF_ONE);
-	if (hinted && target < perf_floor_hinted)
-		target = perf_floor_hinted;
+	target = min64((u64)c->util * (100 + tune.perf_headroom_pct) / 100, SCX_CPUPERF_ONE);
+	if (hinted && target < tune.perf_floor_hinted)
+		target = tune.perf_floor_hinted;
 	target = (u64)target * scx_bpf_cpuperf_cap(cpu) / SCX_CPUPERF_ONE;
 
 	if (c->perf && target + PERF_STEP > c->perf && c->perf + PERF_STEP > target)

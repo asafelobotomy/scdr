@@ -1,4 +1,4 @@
-// Scheduler: the sched_ext choice with trials, the installer for more schedulers, and the kernel's own knobs.
+// Scheduler: scdr's own scheduler (scx_devbox) and its mode, the modes with trials, and the kernel's own knobs.
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
@@ -16,7 +16,7 @@ SettingsTab {
     SettingsCard {
         title: "CPU scheduler"
         iconName: "cpu"
-        help: "Which scheduler runs: by default, while a game runs and per power profile."
+        help: "scdr runs its own scheduler, scx_devbox, and switches its mode on the fly."
         visible: tab.host.ready && tab.host.settings !== null
         Layout.fillWidth: true
 
@@ -26,21 +26,21 @@ SettingsTab {
         }
     }
     SettingsCard {
-        title: "Available schedulers"
-        iconName: "system-software-install"
-        help: "Install or update the extra schedulers. Your package manager asks for your password."
+        title: "Modes"
+        iconName: "view-list-details"
+        help: "What each mode is for. Automatic picks one for you."
         visible: tab.host.ready && tab.host.settings !== null
         Layout.fillWidth: true
 
-        AvailableSection {
-            id: availableSection
+        ModesSection {
+            id: modesSection
             host: tab.host
         }
     }
     SettingsCard {
         title: "Kernel scheduler"
         iconName: "applications-system"
-        help: "Used while no extra scheduler runs."
+        help: "Used while scx_devbox doesn't run."
         visible: tab.host.ready && tab.host.settings !== null
         Layout.fillWidth: true
 

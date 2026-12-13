@@ -120,31 +120,41 @@ function withSamples(state, samples) {
     return s;
 }
 
-// The running scheduler from scdr's status lines ("sched_ext: devbox (started outside scdr; left
-// alone)", "sched_ext: bpfland:gaming (by scdr)", "eevdf: base_slice=…"): {name, note}.
+var MODE_LABELS = { desktop: "Desktop", gaming: "Gaming", throughput: "Throughput",
+                    powersave: "Power saving", lowlatency: "Low latency" };
+
+// The running scheduler from scdr's status lines ("sched_ext: devbox (by scdr)", "devbox mode:
+// gaming (a game runs)", "sched_ext: lavd_1.1 (started outside scdr; left alone)", "eevdf: …"):
+// {name, note}.
 function schedulerInfo(lines) {
     var list = Array.isArray(lines) ? lines : [];
+    var found = null;
+    var mode = null;
     for (var i = 0; i < list.length; i++) {
         var line = String(list[i]);
-        if (line.indexOf("sched_ext: ") !== 0)
+        var mm = line.match(/^devbox mode: ([a-z]+)(?: \(([^)]*)\))?/);
+        if (mm) {
+            mode = { label: MODE_LABELS[mm[1]] || clip(mm[1], 20), why: mm[2] ? clip(mm[2], 60) : "" };
+            continue;
+        }
+        if (found || line.indexOf("sched_ext: ") !== 0)
             continue;
         var rest = line.slice(11);
-        if (rest.indexOf("scx_loader unavailable") === 0)
-            return { name: KERNEL_DEFAULT, note: "scx_loader isn't available" };
-        var m = rest.match(/^([A-Za-z0-9_.-]+)(?::([a-z]+))?/);
+        var m = rest.match(/^([A-Za-z0-9_.-]+)/);
         if (!m)
             continue;
         var name = m[1].replace(/^scx_/, "").replace(/_\d[\w.-]*$/, "");
         var paren = rest.match(/\(([^)]*)\)\s*$/);
         var note = paren ? clip(paren[1], 120) : "";
-        if (name === "eevdf")
-            return { name: KERNEL_DEFAULT, note: note };
-        var label = name === "devbox" ? "scx_devbox" : name;
-        if (m[2] && m[2] !== "auto")
-            label += " (" + m[2] + ")";
-        return { name: clip(label, 60), note: note };
+        found = name === "eevdf" ? { name: KERNEL_DEFAULT, note: note }
+            : { name: clip(name === "devbox" ? "scx_devbox" : name, 60), note: note };
     }
-    return { name: KERNEL_DEFAULT, note: "" };
+    var out = found || { name: KERNEL_DEFAULT, note: "" };
+    if (mode && out.name === "scx_devbox") {
+        out.name = "scx_devbox · " + mode.label;
+        out.note = mode.why === "chosen" ? "mode chosen in settings" : (mode.why !== "" ? "automatic: " + mode.why : out.note);
+    }
+    return out;
 }
 
 function statusLabel(state, pending) {

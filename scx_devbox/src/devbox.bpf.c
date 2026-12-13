@@ -42,7 +42,7 @@ char _license[] SEC("license") = "GPL";
 
 static bool classify_batch(struct task_struct *p, struct task_ctx *tctx)
 {
-	u64 thresh = batch_thresh_ns;
+	u64 thresh = tune.batch_thresh_ns;
 	bool batch;
 
 	if (p->policy == SCHED_BATCH || p->policy == SCHED_IDLE)
@@ -58,9 +58,9 @@ static bool classify_batch(struct task_struct *p, struct task_ctx *tctx)
 	 * with its UI as if they were it.
 	 */
 	if (favoured)
-		thresh *= hint_thresh_mult;
+		thresh *= tune.hint_thresh_mult;
 	else if (tctx->fclass == FC_FOCUS)
-		thresh *= focus_thresh_mult;
+		thresh *= tune.focus_thresh_mult;
 	/* Hysteresis: leave batch only once bursts fall well below threshold. */
 	if (tctx->batch)
 		thresh /= 2;
@@ -75,15 +75,15 @@ static u64 task_slice(struct task_struct *p, bool batch)
 	u64 queued, s;
 
 	if (batch)
-		return batch_slice_ns;
+		return tune.batch_slice_ns;
 
 	if (has_latency_hint(p))
-		return max64(p->se.slice, slice_min_ns / 2);
+		return max64(p->se.slice, tune.slice_min_ns / 2);
 
 	/* Shrink the slice as the interactive queue grows. */
 	queued = scx_bpf_dsq_nr_queued(INTERACTIVE_DSQ);
-	s = slice_ns * nr_cpus / (nr_cpus + queued);
-	return max64(s, slice_min_ns);
+	s = tune.slice_ns * nr_cpus / (nr_cpus + queued);
+	return max64(s, tune.slice_min_ns);
 }
 
 s32 BPF_STRUCT_OPS(devbox_select_cpu, struct task_struct *p, s32 prev_cpu,
@@ -131,14 +131,14 @@ void BPF_STRUCT_OPS(devbox_enqueue, struct task_struct *p, u64 enq_flags)
 	 * usually unblock someone else: run them next on their CPU.
 	 */
 	if ((p->flags & PF_KTHREAD) && p->nr_cpus_allowed == 1) {
-		scx_bpf_dsq_insert(p, SCX_DSQ_LOCAL, slice_ns, enq_flags);
+		scx_bpf_dsq_insert(p, SCX_DSQ_LOCAL, tune.slice_ns, enq_flags);
 		stat_inc(DST_KTHREAD);
 		return;
 	}
 
 	tctx = lookup_tctx(p);
 	if (!tctx) {
-		scx_bpf_dsq_insert(p, SCX_DSQ_GLOBAL, slice_ns, enq_flags);
+		scx_bpf_dsq_insert(p, SCX_DSQ_GLOBAL, tune.slice_ns, enq_flags);
 		return;
 	}
 
@@ -160,8 +160,8 @@ void BPF_STRUCT_OPS(devbox_enqueue, struct task_struct *p, u64 enq_flags)
 	vruntime = tctx->vruntime;
 	if (tctx->batch != was_batch)
 		vruntime = clock;
-	else if ((enq_flags & SCX_ENQ_WAKEUP) && vtime_before(vruntime, clock - lag_ns))
-		vruntime = clock - lag_ns;
+	else if ((enq_flags & SCX_ENQ_WAKEUP) && vtime_before(vruntime, clock - tune.lag_ns))
+		vruntime = clock - tune.lag_ns;
 	tctx->vruntime = vruntime;
 
 	weight = focus_weight(fc, eff_weight(p, tctx), true);
@@ -169,7 +169,7 @@ void BPF_STRUCT_OPS(devbox_enqueue, struct task_struct *p, u64 enq_flags)
 		stat_inc(DST_CGROUP_WEIGHTED);
 
 	/* Expected burst pushes the deadline out: short runners go first. */
-	deadline = vruntime + scale_inv(min64(tctx->avg_burst, lag_ns), weight);
+	deadline = vruntime + scale_inv(min64(tctx->avg_burst, tune.lag_ns), weight);
 	if (!tctx->batch)
 		deadline = focus_deadline(fc, deadline);
 
@@ -193,7 +193,7 @@ void BPF_STRUCT_OPS(devbox_enqueue, struct task_struct *p, u64 enq_flags)
 		stat_inc(DST_IDLE_KICK);
 		return;
 	}
-	if (preempt_batch && !tctx->batch) {
+	if (tune.preempt_batch && !tctx->batch) {
 		cpu = find_batch_cpu(p, scx_bpf_task_cpu(p));
 		if (cpu >= 0) {
 			cpu_batch_since[CPU_IDX(cpu)] = 0;
@@ -214,7 +214,7 @@ void BPF_STRUCT_OPS(devbox_dispatch, s32 cpu, struct task_struct *prev)
 	 * every batch_max_wait_ns, so N batch tasks wait about
 	 * N / nr_cpus * batch_max_wait_ns at worst, well inside the watchdog.
 	 */
-	if (now - last > batch_max_wait_ns && scx_bpf_dsq_nr_queued(BATCH_DSQ) &&
+	if (now - last > tune.batch_max_wait_ns && scx_bpf_dsq_nr_queued(BATCH_DSQ) &&
 	    scx_bpf_dsq_move_to_local(BATCH_DSQ)) {
 		cpu_batch_served[idx] = now;
 		stat_inc(DST_STARVE_RESCUE);
@@ -279,7 +279,7 @@ void BPF_STRUCT_OPS(devbox_stopping, struct task_struct *p, bool runnable)
 	used = bpf_ktime_get_ns() - tctx->run_at;
 	tctx->vruntime += scale_inv(used, focus_weight(tctx->fclass, eff_weight(p, tctx), false));
 	tctx->burst = min64(tctx->burst + used,
-			    4 * hint_thresh_mult * batch_thresh_ns);
+			    4 * tune.hint_thresh_mult * tune.batch_thresh_ns);
 
 	/* A hog that never sleeps must still be recognised. */
 	if (runnable && tctx->burst > tctx->avg_burst)

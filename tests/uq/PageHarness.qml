@@ -20,7 +20,7 @@ Item {
             power_profile: "balanced",
             cpu_pressure: 34.2,
             pressure_active: false,
-            scheduler: ["bpfland", "auto"],
+            scheduler: ["sched_ext: devbox (by scdr)", "devbox mode: desktop (desktop)"],
             roles: [["foreground", "desktop", true], ["audio", "realtime", true], ["game", "game", true], ["background", "background", false]],
             agents: 1,
             boosted: [
@@ -33,7 +33,7 @@ Item {
     function settingsDoc(rules, over) {
         return Object.assign({
             layer: {
-                sched_ext: { enable: true, default: "bpfland", power: { performance: "lavd" } },
+                sched_ext: { enable: true, default: "devbox", power: { performance: "devbox:throughput" } },
                 rule: rules || [{ profile: "desktop", name: "firefox" }, { profile: "game", name: ["steam*"] }, { profile: "background", exe: "/x/*", name: "x" }]
             },
             base: {
@@ -41,14 +41,19 @@ Item {
                 roles: { foreground: "desktop" },
                 rule: [{ profile: "background", name: "baloo*", _source: "/usr/share/scdr/scdr.toml" }]
             },
-            schedulers: [
-                { name: "bpfland", modes: ["auto", "gaming"], installed: true, description: "General purpose" },
-                { name: "lavd", modes: ["auto"], installed: true, description: "Low latency" },
-                { name: "devbox", modes: ["auto"], installed: true, description: "For development" },
-                { name: "rusty", modes: ["auto"], installed: false, description: "" }
-            ],
-            scx_loader_error: null,
-            current_scheduler: "scx_bpfland:auto",
+            scheduler: {
+                name: "devbox", installed: true, supported: true, description: "scdr's own scheduler.",
+                modes: [
+                    { name: "auto", label: "Automatic", description: "scdr picks: gaming while a game runs, power saving on the power-saver profile, throughput while the screen is locked, desktop otherwise." },
+                    { name: "desktop", label: "Desktop", description: "Balanced: the focused app and short tasks stay quick while builds use what is left." },
+                    { name: "gaming", label: "Gaming", description: "Shorter slices and a higher frequency floor for the game; background work waits longer." },
+                    { name: "throughput", label: "Throughput", description: "Longer slices and fewer preemptions so builds and batch jobs finish sooner." },
+                    { name: "powersave", label: "Power saving", description: "Lower frequency targets and fewer wake-ups; still keeps the focused app ahead." },
+                    { name: "lowlatency", label: "Low latency", description: "The shortest slices and quickest preemption, for audio work; costs some throughput." }
+                ]
+            },
+            current_scheduler: "devbox",
+            current_mode: "desktop",
             trial: null,
             power_profiles: ["power-saver", "balanced", "performance"]
         }, over || {});
@@ -86,10 +91,6 @@ Item {
             "agent-on": { code: 0, output: null },
             "agent-off": { code: 0, output: null },
             "start": { code: 0, output: null },
-            "installer-which": { code: 0, output: "pamac\n" },
-            "installer-install": { code: 0, output: null },
-            "installer-update": { code: 0, output: null },
-            "installer-git": { code: 0, output: null },
             "pause": { code: 0, output: null },
             "config": { code: 0, output: configDoc() },
             "config-set": { code: 0, output: { ok: true } },
@@ -173,7 +174,7 @@ Item {
 
     FakeContext {
         id: fake
-        confirmed: ["agent-off", "installer-install", "installer-update", "installer-git", "pause", "config-reset", "bench"]
+        confirmed: ["agent-off", "pause", "config-reset", "bench"]
     }
 
     Loader {

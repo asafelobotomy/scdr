@@ -3,7 +3,6 @@
 mod bench;
 mod config_cmd;
 mod import;
-mod install;
 mod report;
 
 use anyhow::{Context, bail};
@@ -121,17 +120,6 @@ enum Command {
         json: bool,
         #[command(flatten)]
         paths: PathArgs,
-    },
-    /// Install or update sched_ext schedulers with the system's own package
-    /// tools (pamac, PackageKit, or pacman in a terminal).
-    Schedulers {
-        #[arg(value_enum)]
-        action: install::Action,
-        /// Print the command instead of running it.
-        #[arg(long)]
-        dry_run: bool,
-        #[arg(long)]
-        json: bool,
     },
     /// The settings made in the widget, from the command line.
     Config {
@@ -275,7 +263,6 @@ async fn main() -> anyhow::Result<()> {
         Command::Import { from, output, force, dry_run, json, paths } => {
             finish(json, import::import(from, output, force, &paths, import::Mode { dry_run, json }))?
         }
-        Command::Schedulers { action, dry_run, json } => finish(json, install::run(action, dry_run, json))?,
         Command::Config { what } => config_cmd::run(what).await?,
         Command::Bench { duration, interval_us, load, repeat, json, ndjson, check } => {
             let args = bench::Args { duration, interval_us, load, repeat, json, ndjson, check };

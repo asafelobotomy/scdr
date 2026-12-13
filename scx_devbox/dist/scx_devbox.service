@@ -1,8 +1,8 @@
 [Unit]
 Description=scx_devbox sched_ext scheduler (low-end dev boxes with LLM agents)
 Documentation=file://@DOCDIR@/README.md
-# Only one sched_ext scheduler can run; don't fight scx_loader-started ones.
-Conflicts=scx.service
+# Only one sched_ext scheduler can run: scx_devbox replaces scx_loader's.
+Conflicts=scx.service scx_loader.service
 After=scdrd.service
 StartLimitIntervalSec=120
 StartLimitBurst=3

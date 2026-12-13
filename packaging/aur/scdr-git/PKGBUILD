@@ -51,11 +51,9 @@ check() {
 
 package_scdr-git() {
   install=scdr.install
-  depends=('libgcc' 'glibc' 'dbus' 'systemd')
-  optdepends=('scx-scheds: sched_ext schedulers ([sched_ext])'
-              'scx-tools: scx_loader, which scdr drives ([sched_ext])'
-              'scx-devbox: sched_ext scheduler that follows scdr profiles'
-              'pipewire: audio-client role (pw-dump)'
+  # scx-devbox is scdr's own scheduler: scdr runs it on kernels with sched_ext.
+  depends=('libgcc' 'glibc' 'dbus' 'systemd' 'scx-devbox')
+  optdepends=('pipewire: audio-client role (pw-dump)'
               'gamemode: game role'
               'power-profiles-daemon: per-power-profile roles'
               'uq: the Scheduling page and bar widget in uQ'
@@ -74,7 +72,7 @@ package_scx-devbox-git() {
   license=('GPL-2.0-only')
   install=scx-devbox.install
   depends=('glibc' 'libbpf')
-  optdepends=('scdr: per-process hints (batch builds, latency slices, nice)')
+  optdepends=('scdr: runs it, switches its mode, and sends per-process and focus hints')
   provides=('scx-devbox')
   conflicts=('scx-devbox')
 

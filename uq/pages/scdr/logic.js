@@ -5,7 +5,9 @@
 
 var RULE_NAME = "^[A-Za-z0-9][A-Za-z0-9._+*?@ -]{0,63}$";
 var PROFILE = "^[a-z0-9][a-z0-9_-]{0,39}$";
-var CHOICE = "^(eevdf|(?!eevdf:)[A-Za-z0-9_]{1,32}(:(auto|gaming|powersave|lowlatency|server))?)$";
+var CHOICE = "^(eevdf|devbox(:(desktop|gaming|throughput|powersave|lowlatency))?)$";
+var MODE_LABELS = { auto: "Automatic", desktop: "Desktop", gaming: "Gaming", throughput: "Throughput",
+                    powersave: "Power saving", lowlatency: "Low latency" };
 
 // uQ refuses D-Bus arguments over 16 KiB of JSON; scdr itself accepts far more (F19).
 var MAX_DOCUMENT = 15 * 1024;
@@ -105,12 +107,17 @@ function normChoice(v) {
     return s.length > 5 && s.slice(-5) === ":auto" ? s.slice(0, -5) : s;
 }
 
+// "devbox:gaming" -> "scx_devbox, Gaming"; a third-party name from an older file is marked.
 function choiceLabel(v) {
     var s = normChoice(v);
     if (s === "" || s === "eevdf")
         return "Kernel default";
     var i = s.indexOf(":");
-    return i < 0 ? s : s.slice(0, i) + " (" + s.slice(i + 1) + ")";
+    var name = i < 0 ? s : s.slice(0, i);
+    var mode = i < 0 ? "auto" : s.slice(i + 1);
+    if (name !== "devbox")
+        return clip(s, 40) + " (no longer used)";
+    return "scx_devbox, " + (MODE_LABELS[mode] || clip(mode, 20));
 }
 
 function ruleNameOf(rule) {
@@ -186,24 +193,12 @@ function parseSettings(text) {
         if (isObject(t))
             Object.keys(t).forEach(function (k) { names[k] = true; });
     });
-    var installed = [];
-    var cards = [];
-    (Array.isArray(s.schedulers) ? s.schedulers : []).slice(0, 64).forEach(function (sc) {
-        if (!isObject(sc) || typeof sc.name !== "string" || !new RegExp(KEY).test(sc.name))
-            return;
-        var modes = (Array.isArray(sc.modes) ? sc.modes : []).filter(function (m) {
-            return typeof m === "string" && new RegExp(KEY).test(m);
-        });
-        if (modes.length === 0)
-            modes = ["auto"];
-        cards.push({ name: sc.name, installed: sc.installed === true, modes: modes,
-                     description: clip(typeof sc.description === "string" ? sc.description : "", 400) });
-        if (sc.installed !== true)
-            return;
-        modes.forEach(function (m) {
-            var value = m === "auto" ? sc.name : sc.name + ":" + m;
-            installed.push({ value: clip(value, 80), label: choiceLabel(value) });
-        });
+    var sc = isObject(s.scheduler) ? s.scheduler : {};
+    var modes = (Array.isArray(sc.modes) ? sc.modes : []).filter(function (m) {
+        return isObject(m) && typeof m.name === "string" && MODE_LABELS[m.name] !== undefined;
+    }).map(function (m) {
+        return { name: m.name, label: MODE_LABELS[m.name],
+                 description: clip(typeof m.description === "string" ? m.description : "", 300) };
     });
     var power = (Array.isArray(s.power_profiles) ? s.power_profiles : POWER_PROFILES).filter(function (x) {
         return typeof x === "string" && new RegExp(KEY).test(x);
@@ -215,13 +210,15 @@ function parseSettings(text) {
         base: base,
         layerRules: rules,
         profiles: Object.keys(names).sort(),
-        installed: installed,
-        cards: cards,
+        devbox: { installed: sc.installed === true, supported: sc.supported === true,
+                  description: clip(typeof sc.description === "string" ? sc.description : "", 400) },
+        modes: modes,
         powerProfiles: power,
         schedExt: le.enable !== undefined ? le.enable === true : be.enable === true,
-        currentScheduler: typeof s.current_scheduler === "string" ? choiceLabel(s.current_scheduler) : "",
-        trial: trialOf(s.trial),
-        loaderError: typeof s.scx_loader_error === "string" ? clip(s.scx_loader_error, 400) : ""
+        currentScheduler: typeof s.current_scheduler === "string" ? (normChoice(s.current_scheduler) === "eevdf"
+            ? "Kernel default" : "scx_devbox") : "",
+        currentMode: typeof s.current_mode === "string" && MODE_LABELS[s.current_mode] ? MODE_LABELS[s.current_mode] : "",
+        trial: trialOf(s.trial)
     };
 }
 

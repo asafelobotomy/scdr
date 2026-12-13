@@ -17,6 +17,8 @@ pub(super) struct Session {
     pub uid: u32,
     /// cgroup path of the focused app's unit, and the window's pid.
     pub foreground: Option<(String, u32)>,
+    /// The agent reported pid 0: the screen is locked.
+    pub locked: bool,
     /// pid -> start time, so a reused pid doesn't inherit the role.
     pub audio: BTreeMap<u32, u64>,
     pub games: BTreeMap<u32, u64>,
@@ -52,6 +54,7 @@ impl Service {
         // pressure came first (e.g. right after a restart), re-check every app.
         let first = !self.sessions.values().any(|s| s.uid == uid && s.foreground.is_some());
         let session = self.session(uid, sender);
+        session.locked = pid == 0;
         let old = std::mem::replace(&mut session.foreground, new.clone());
         // With devbox handling focus, telling it is all there is to do.
         if self.devbox_hints {
@@ -130,6 +133,11 @@ impl Service {
     /// Whether any session has a GameMode game running.
     pub fn gaming(&self) -> bool {
         self.sessions.values().any(|s| !s.games.is_empty())
+    }
+
+    /// Every session the agents report is locked (none reported: false).
+    pub fn away(&self) -> bool {
+        !self.sessions.is_empty() && self.sessions.values().all(|s| s.locked)
     }
 
     pub fn power_profile(&self) -> Option<&str> {

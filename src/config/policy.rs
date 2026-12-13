@@ -1,15 +1,16 @@
-//! System-wide policy: which CPU scheduler runs, EEVDF tuning, and the CPU
-//! pressure thresholds for the background role.
+//! System-wide policy: whether scdr's own sched_ext scheduler (scx_devbox)
+//! runs and in which mode, EEVDF tuning, and the CPU pressure thresholds
+//! for the background role.
 //!
 //! ```toml
-//! [sched_ext]                    # opt-in; needs scx-tools (scx_loader)
+//! [sched_ext]                    # scx_devbox; needs a sched_ext kernel
 //! enable = true
-//! default = "eevdf"              # "eevdf" = no sched_ext scheduler
-//! gaming = "lavd:gaming"         # while a GameMode game runs
+//! default = "devbox"             # "devbox" = automatic mode; "eevdf" = none
+//! gaming = "devbox:gaming"       # optional: while a GameMode game runs
 //! [sched_ext.power]
-//! power-saver = "lavd:powersave"
+//! power-saver = "devbox:powersave"
 //!
-//! [eevdf]                        # used while no sched_ext scheduler runs
+//! [eevdf]                        # used while scx_devbox doesn't run
 //! preempt = "full"
 //! [eevdf.power.power-saver]
 //! preempt = "lazy"
@@ -19,6 +20,10 @@
 //! low = 5.0
 //! hold_secs = 30                 # minimum time between switches
 //! ```
+//!
+//! scdr used to drive third-party schedulers through scx_loader. Those
+//! names (`lavd:gaming`, `bpfland`) still load: each becomes scx_devbox in
+//! the matching mode, with a warning, so older config files keep working.
 
 use super::ConfigError;
 use serde::{Deserialize, Serialize};
@@ -27,32 +32,103 @@ use std::fmt;
 use std::path::Path;
 use std::str::FromStr;
 
-/// A scheduler choice: the kernel's EEVDF, or a sched_ext scheduler and mode.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub enum SchedChoice {
-    Eevdf,
-    Ext { name: String, mode: u32 },
+/// scx_devbox's modes. `Auto` lets scdr pick one of the others from what
+/// the machine is doing; the rest pin it. Modes are tunables the running
+/// scheduler takes at once, without reloading.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    #[default]
+    Auto,
+    Desktop,
+    Gaming,
+    Throughput,
+    Powersave,
+    Lowlatency,
 }
 
-pub const MODES: [&str; 5] = ["auto", "gaming", "powersave", "lowlatency", "server"];
+pub const MODES: [&str; 6] = ["auto", "desktop", "gaming", "throughput", "powersave", "lowlatency"];
+
+impl Mode {
+    pub const ALL: [Mode; 6] = [Mode::Auto, Mode::Desktop, Mode::Gaming, Mode::Throughput, Mode::Powersave, Mode::Lowlatency];
+
+    pub fn name(self) -> &'static str {
+        MODES[self as usize]
+    }
+}
+
+impl FromStr for Mode {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let i = MODES.iter().position(|m| *m == s).ok_or_else(|| format!("unknown mode {s:?} (one of {})", MODES.join(", ")))?;
+        Ok(Mode::ALL[i])
+    }
+}
+
+impl fmt::Display for Mode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+/// A scheduler choice: the kernel's EEVDF, or scx_devbox in a mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SchedChoice {
+    Eevdf,
+    Devbox(Mode),
+}
+
+/// scx_loader's mode names, for third-party choices in older config files.
+const LEGACY_MODES: [(&str, Mode); 5] = [
+    ("auto", Mode::Auto),
+    ("gaming", Mode::Gaming),
+    ("powersave", Mode::Powersave),
+    ("lowlatency", Mode::Lowlatency),
+    ("server", Mode::Throughput),
+];
+
+impl SchedChoice {
+    /// Like `parse`, but a third-party scheduler from an older config
+    /// (`lavd:gaming`) becomes scx_devbox in the nearest mode; the second
+    /// value then says so, for a warning.
+    pub fn parse_lenient(s: &str) -> Result<(Self, Option<String>), String> {
+        if let Ok(c) = s.parse() {
+            return Ok((c, None));
+        }
+        let (name, mode) = s.split_once(':').unwrap_or((s, "auto"));
+        if name == "eevdf" || name.is_empty() || name.len() > 40 || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            return Err(format!("bad scheduler name {name:?}"));
+        }
+        let Some((_, mode)) = LEGACY_MODES.iter().find(|(m, _)| *m == mode) else {
+            return Err(format!("unknown mode {mode:?} (one of {})", MODES.join(", ")));
+        };
+        let choice = SchedChoice::Devbox(*mode);
+        Ok((choice, Some(format!("{s:?} is a third-party scheduler scdr no longer runs; using {choice}"))))
+    }
+
+    pub fn mode(self) -> Option<Mode> {
+        match self {
+            SchedChoice::Eevdf => None,
+            SchedChoice::Devbox(m) => Some(m),
+        }
+    }
+}
 
 impl FromStr for SchedChoice {
     type Err = String;
 
+    /// `eevdf`, `devbox` (automatic mode) or `devbox:<mode>`; `scx_devbox`
+    /// is the same as `devbox`.
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         if s == "eevdf" {
             return Ok(SchedChoice::Eevdf);
         }
         let (name, mode) = s.split_once(':').unwrap_or((s, "auto"));
-        if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
-            return Err(format!("bad scheduler name {name:?}"));
+        if name != "devbox" && name != "scx_devbox" {
+            return Err(format!("unknown scheduler {name:?} (devbox, or eevdf for the kernel's own)"));
         }
-        let mode = MODES
-            .iter()
-            .position(|m| *m == mode)
-            .ok_or_else(|| format!("unknown mode {mode:?} (one of {})", MODES.join(", ")))?;
-        let name = if name.starts_with("scx_") { name.to_owned() } else { format!("scx_{name}") };
-        Ok(SchedChoice::Ext { name, mode: mode as u32 })
+        Ok(SchedChoice::Devbox(mode.parse()?))
     }
 }
 
@@ -60,9 +136,8 @@ impl fmt::Display for SchedChoice {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             SchedChoice::Eevdf => f.write_str("eevdf"),
-            SchedChoice::Ext { name, mode } => {
-                write!(f, "{name}:{}", MODES.get(*mode as usize).unwrap_or(&"?"))
-            }
+            SchedChoice::Devbox(Mode::Auto) => f.write_str("devbox"),
+            SchedChoice::Devbox(m) => write!(f, "devbox:{m}"),
         }
     }
 }
@@ -73,10 +148,13 @@ pub struct SchedExt {
     pub default: Option<SchedChoice>,
     pub gaming: Option<SchedChoice>,
     pub power: BTreeMap<String, SchedChoice>,
+    /// Third-party choices that were mapped to scx_devbox, for the log.
+    pub legacy: Vec<String>,
 }
 
 impl SchedExt {
-    /// Gaming first, then the power profile, then the default.
+    /// Gaming first, then the power profile, then the default (scx_devbox
+    /// in automatic mode when nothing is set).
     pub fn choose(&self, power_profile: Option<&str>, gaming: bool) -> SchedChoice {
         let by_power = power_profile.and_then(|p| self.power.get(p));
         gaming
@@ -84,8 +162,8 @@ impl SchedExt {
             .flatten()
             .or(by_power)
             .or(self.default.as_ref())
-            .cloned()
-            .unwrap_or(SchedChoice::Eevdf)
+            .copied()
+            .unwrap_or(SchedChoice::Devbox(Mode::Auto))
     }
 }
 
@@ -162,20 +240,31 @@ pub(super) struct RawPressure {
 }
 
 pub(super) fn merge_sched_ext(into: &mut SchedExt, path: &Path, raw: RawSchedExt) -> Result<(), ConfigError> {
-    let parse = |s: &str| s.parse::<SchedChoice>().map_err(|e| ConfigError::invalid(path, format!("[sched_ext]: {e}")));
+    let mut parse = |s: &str| {
+        let (choice, note) =
+            SchedChoice::parse_lenient(s).map_err(|e| ConfigError::invalid(path, format!("[sched_ext]: {e}")))?;
+        into_legacy(&mut into.legacy, path, note);
+        Ok::<_, ConfigError>(choice)
+    };
+    let default = raw.default.as_deref().map(&mut parse).transpose()?;
+    let gaming = raw.gaming.as_deref().map(&mut parse).transpose()?;
+    let mut power = Vec::new();
+    for (profile, choice) in raw.power {
+        power.push((profile, parse(&choice)?));
+    }
     if let Some(e) = raw.enable {
         into.enable = e;
     }
-    if let Some(d) = raw.default {
-        into.default = Some(parse(&d)?);
-    }
-    if let Some(g) = raw.gaming {
-        into.gaming = Some(parse(&g)?);
-    }
-    for (profile, choice) in raw.power {
-        into.power.insert(profile, parse(&choice)?);
-    }
+    into.default = default.or(into.default);
+    into.gaming = gaming.or(into.gaming);
+    into.power.extend(power);
     Ok(())
+}
+
+fn into_legacy(list: &mut Vec<String>, path: &Path, note: Option<String>) {
+    if let Some(n) = note {
+        list.push(format!("{}: [sched_ext] {n}", path.display()));
+    }
 }
 
 pub(super) fn merge_eevdf(into: &mut EevdfConfig, path: &Path, raw: RawEevdf) -> Result<(), ConfigError> {

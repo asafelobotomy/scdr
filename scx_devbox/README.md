@@ -62,13 +62,32 @@ cgroup's weight later updates that cgroup only, not descendants that already
 exist, and weights count against the default 100 rather than against siblings.
 scdr sets weights on leaf-ish units, where this makes no difference.
 
-scdr's own `[sched_ext]` switching knows scx_devbox: pick `devbox` as a
-choice (`default = "devbox"`, per power profile, or from the Scheduling page
-and the Plasma widget) and scdr starts and stops `scx_devbox.service` itself,
-stopping scx_loader's scheduler first. Then don't enable the unit as well: scdr
-starts it when its choice says so. With `[sched_ext]` off, run the unit by hand
-as below; scdr's rules, roles and pressure handling keep working underneath
-either way.
+scx_devbox is scdr's only scheduler: scdr starts and stops
+`scx_devbox.service` itself (`[sched_ext] default = "devbox"`, the shipped
+default), so don't enable the unit as well. With `[sched_ext]` off, run the
+unit by hand as below; scdr's rules, roles and pressure handling keep working
+underneath either way.
+
+### Modes
+
+scdr switches scx_devbox between modes while it runs: it writes
+`mode <name>` to the hints file and the loader rewrites a handful of
+tunables in the scheduler's `.data` (`struct devbox_tune`, `src/modes.h`).
+No reload, no trip through the kernel's bypass mode, and every task keeps
+the burst history and vruntime the scheduler learnt about it. Each mode
+scales the options below (which are the desktop mode):
+
+| mode | what changes | when scdr's automatic mode picks it |
+|---|---|---|
+| desktop | the options as given | otherwise |
+| gaming | slice ×2/3; hinted and focused tasks shielded from batch twice as long; focus bonus ×5/3; unfocused apps 30% under contention; batch preempted after half the run and served every 100 ms; 7/8 frequency floor | a GameMode game runs |
+| throughput | slices ×2; batch served twice as often and preempted after 4× the run; focus bonus ÷3; no damping of unfocused apps | every screen locked for 30 s |
+| powersave | slice ×4/3, batch slice ×5/3, batch preempted after 2× the run; 10% frequency headroom instead of 25%, 1/2 floor | power-saver profile |
+| lowlatency | slice ÷3, floor ÷2, batch preempted after ¼ of the run, sleep credit ×1.5, 7/8 floor | never (pin it for audio work) |
+
+The hints API version (`/run/scx_devbox/api`) is 2 since modes; scdr writes
+mode lines to version 1 loaders too, which skip them. A missing hints file
+means desktop. The stats file's samples carry the mode they ran in.
 
 ## Results
 
@@ -124,8 +143,7 @@ The build takes `vmlinux.h` from the running kernel's BTF, so it needs a
 kernel with sched_ext; the result is CO-RE and loads on other sched_ext
 kernels.
 
-Stop any scx_loader-started scheduler first (`scxctl stop`): only one sched_ext
-scheduler can run. If the kernel ejects scx_devbox (a stall or an error), the
+Only one sched_ext scheduler can run: the unit conflicts with scx_loader's. If the kernel ejects scx_devbox (a stall or an error), the
 system is already back on EEVDF; the unit retries 3 times and then stays there.
 
 ## Tuning

@@ -3,7 +3,7 @@
 A process scheduling and priority daemon for Arch Linux on EEVDF and
 sched_ext kernels (6.12+). It's a modern successor to
 [system76-scheduler](https://github.com/pop-os/system76-scheduler), drawing on
-ananicy-cpp, GameMode and scx-loader. See [DESIGN.md](DESIGN.md) for the
+ananicy-cpp, GameMode, scx-loader and the sched-ext schedulers. See [DESIGN.md](DESIGN.md) for the
 reasoning and the roadmap.
 
 **Status: milestone 5.** Rule-based per-process priorities, systemd unit
@@ -61,10 +61,17 @@ benchmark. Packaged for the AUR (`packaging/aur`).
   agent nothing is demoted, since scdr can't tell which app is focused.
   `scdrctl status` also shows memory and io pressure, which scdr doesn't act
   on: its levers share CPU and disk time, they don't free memory.
-- Optional scheduler policy: `[sched_ext]` picks a sched_ext scheduler
-  through scx_loader (gaming, then power profile, then default) and backs
-  off if you switch by hand; `[eevdf]` sets the kernel's base slice and
-  preemption mode, per power profile, while no sched_ext scheduler runs.
+- Its own scheduler, and only its own: on kernels with sched_ext, scdr runs
+  scx_devbox (`[sched_ext]`, on by default) and switches its **mode** as you
+  work: gaming while a GameMode game runs, power saving on the power-saver
+  profile, throughput once every screen has been locked for 30 s, desktop
+  otherwise (or a mode you pin). A mode switch is a few numbers written into
+  the running scheduler, never a reload. If you stop scx_devbox by hand, scdr
+  leaves it stopped until its choice changes. scdr no longer drives
+  third-party schedulers through scx_loader; older `lavd`/`bpfland` choices
+  are read as the nearest devbox mode, with a warning (SCDR-028). `[eevdf]`
+  sets the kernel's base slice and preemption mode, per power profile, while
+  scx_devbox doesn't run.
 - [`scx_devbox/`](scx_devbox/README.md): a sched_ext scheduler of its own for
   low-end machines doing development with LLM agent apps. It reads scdr's
   profiles from each task (`sched = "batch"`, `slice_us`, `nice`), so builds
@@ -73,8 +80,8 @@ benchmark. Packaged for the AUR (`packaging/aur`).
   (`/run/scdr/devbox-hints`) and its foreground and background roles step
   aside: a focus change is one file write instead of renicing every thread
   of two apps and two systemctl calls. They come back if devbox stops.
-  Packaged separately as `scx-devbox` by the same PKGBUILD; not started
-  unless you enable it (`systemctl enable --now scx_devbox`).
+  Packaged separately as `scx-devbox` by the same PKGBUILD, which scdr
+  depends on; scdr starts and stops its unit.
 - Splits agent tools out of their app (`[split]`, on for Claude Desktop):
   Claude Desktop runs Claude Code sessions, their shells, tests and
   compilers, and MCP servers inside its own app scope, so they counted as
@@ -129,11 +136,9 @@ for your password and remembers it for a few minutes.
 Its settings (the gear in the popup, or right-click → *Configure SCDR…*) have
 five pages:
 
-- **Schedulers**: turn sched_ext on, pick the scheduler for default, gaming
-  and each power profile, set EEVDF's preemption and base slice, and try any
-  installed scheduler right away without saving it. *Install*, *Update* and
-  *Latest from Git* use the system's own installer: pamac on Manjaro,
-  PackageKit elsewhere, or pacman in a terminal (`scdrctl schedulers`).
+- **Schedulers**: turn scx_devbox on or off, pin its mode (default, while
+  gaming and per power profile; Automatic unless you do), set EEVDF's
+  preemption and base slice, and try any mode right away without saving it.
 - **Pressure & I/O**: background-role thresholds and hold time, iocost, autogroup.
 - **Roles**: the profile each role gives, by default and per power profile.
 - **Profiles**: edit any profile or add your own.

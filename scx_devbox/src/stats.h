@@ -36,6 +36,7 @@ static const char *stat_names[DEVBOX_NR_STATS] = {
 
 struct sample {
 	unsigned long long seq;
+	unsigned int mode;	/* enum devbox_mode */
 	long long time;			/* unix seconds */
 	unsigned long long d[DEVBOX_NR_STATS];	/* per-second counts */
 	unsigned int perf_pct;		/* mean frequency target, % */
@@ -89,10 +90,11 @@ static void stats_write(void)
 
 		fprintf(f, "%s{\"seq\":%llu,\"time\":%lld,\"interactive\":%llu,\"batch\":%llu,"
 			"\"preempt\":%llu,\"damped\":%llu,\"focus\":%llu,\"rescue\":%llu,"
-			"\"perf_pct\":%u,\"wait_max_ms\":%.2f,\"wait_avg_ms\":%.3f}",
+			"\"perf_pct\":%u,\"wait_max_ms\":%.2f,\"wait_avg_ms\":%.3f,\"mode\":\"%s\"}",
 			first ? "" : ",", x->seq, x->time, x->d[DST_INTERACTIVE], x->d[DST_BATCH],
 			x->d[DST_PREEMPT_KICK], x->d[DST_BG_DAMPED], x->d[DST_FOCUS],
-			x->d[DST_STARVE_RESCUE], x->perf_pct, x->wait_max_ms, x->wait_avg_ms);
+			x->d[DST_STARVE_RESCUE], x->perf_pct, x->wait_max_ms, x->wait_avg_ms,
+			mode_names[x->mode < DEVBOX_NR_MODES ? x->mode : MODE_DESKTOP]);
 		first = 0;
 	}
 	fputs("]}\n", f);
@@ -109,6 +111,7 @@ static void stats_tick(struct scx_devbox *skel, int ncpu, unsigned long long pre
 	read_stats(skel, ncpu, cur);
 	x->seq = sample_seq;
 	x->time = time(NULL);
+	x->mode = skel->data->tune.mode;
 	for (int i = 0; i < DEVBOX_NR_STATS; i++) {
 		x->d[i] = cur[i] - prev[i];
 		prev[i] = cur[i];

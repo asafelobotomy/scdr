@@ -104,30 +104,29 @@ test("settings_fixture", () => {
   assert.deepEqual(s.layerRules[3].conditions, [{ field: "name", text: "a, b" }]);
   assert.equal(s.layerRules[1].key, JSON.stringify({ profile: "game", name: ["steam*"] }));
   assert.deepEqual(s.profiles, ["background", "desktop", "game"]);
-  assert.deepEqual(s.installed.map((x) => x.value), ["bpfland", "bpfland:gaming", "lavd", "devbox"]);
-  assert.equal(s.installed[1].label, "bpfland (gaming)");
-  assert.deepEqual(s.cards.map((c) => [c.name, c.installed, c.modes.length]),
-    [["bpfland", true, 2], ["lavd", true, 1], ["rusty", false, 1], ["devbox", true, 1]]);
-  assert.equal(s.cards[2].description, "Multi-domain");
+  assert.deepEqual(s.modes.map((m) => m.name), ["auto", "desktop", "gaming", "throughput", "powersave", "lowlatency"]);
+  assert.equal(s.modes[2].label, "Gaming");
+  assert.match(s.modes[0].description, /^scdr picks/);
+  assert.deepEqual([s.devbox.installed, s.devbox.supported], [true, true]);
   assert.equal(s.schedExt, true);
   assert.deepEqual(s.powerProfiles, ["power-saver", "balanced", "performance"]);
   assert.equal(s.trial, null);
-  assert.equal(s.currentScheduler, "bpfland");
-  assert.equal(s.loaderError, "");
+  assert.equal(s.currentScheduler, "scx_devbox");
+  assert.equal(s.currentMode, "Gaming");
   assert.ok(L.parseSettings("[]").error);
   assert.ok(L.parseSettings("nope").error);
 });
 
 test("settings_scheduler_cases", () => {
-  const doc = (layer, extra = {}) => JSON.stringify({ layer, base: {}, schedulers: [], ...extra });
+  const doc = (layer, extra = {}) => JSON.stringify({ layer, base: {}, ...extra });
   assert.equal(L.parseSettings(doc({})).schedExt, false);
   assert.equal(L.parseSettings(JSON.stringify({ layer: {}, base: { sched_ext: { enable: true } } })).schedExt, true);
   assert.equal(L.parseSettings(JSON.stringify({ layer: { sched_ext: { enable: false } }, base: { sched_ext: { enable: true } } })).schedExt, false);
-  assert.equal(L.parseSettings(doc({}, { scx_loader_error: "no loader" })).loaderError, "no loader");
-  // Odd entries in the scheduler list are skipped; a list without modes means "auto".
-  const odd = plain(L.parseSettings(doc({}, { schedulers: [{ name: "a b", installed: true }, { name: "x", installed: true }, 7] })));
-  assert.deepEqual(odd.installed, [{ value: "x", label: "x" }]);
-  assert.deepEqual(odd.cards[0].modes, ["auto"]);
+  // Odd or unknown modes are skipped; no scheduler block means not installed.
+  const odd = plain(L.parseSettings(doc({}, { scheduler: { installed: true, modes: [{ name: "turbo" }, 7, { name: "gaming", description: 1 }] } })));
+  assert.deepEqual(odd.modes, [{ name: "gaming", label: "Gaming", description: "" }]);
+  assert.deepEqual(plain(L.parseSettings(doc({})).devbox), { installed: false, supported: false, description: "" });
+  assert.equal(L.parseSettings(doc({}, { current_mode: "turbo" })).currentMode, "");
   // Without a power profile list, the usual three.
   assert.deepEqual(plain(L.parseSettings(doc({}, { power_profiles: undefined })).powerProfiles), ["power-saver", "balanced", "performance"]);
 });
@@ -138,10 +137,10 @@ test("trial_parsing", () => {
   assert.equal(L.parseSettings(doc({ was: "eevdf" })).trial, null);
   assert.equal(L.parseSettings(doc("x")).trial, null);
   const t = plain(L.parseSettings(doc({ trying: "scx_devbox:auto", was: "eevdf" })).trial);
-  assert.deepEqual(t, { trying: "devbox", was: "Kernel default" });
-  assert.equal(W.trialText(t), "Trying devbox (was Kernel default). It isn't saved; stop the trial to go back.");
-  const m = plain(L.parseSettings(doc({ trying: "scx_bpfland:gaming", was: "scx_lavd:auto" })).trial);
-  assert.deepEqual(m, { trying: "bpfland (gaming)", was: "lavd" });
+  assert.deepEqual(t, { trying: "scx_devbox, Automatic", was: "Kernel default" });
+  assert.equal(W.trialText(t), "Trying scx_devbox, Automatic (was Kernel default). It isn't saved; stop the trial to go back.");
+  const m = plain(L.parseSettings(doc({ trying: "devbox:gaming", was: "devbox" })).trial);
+  assert.deepEqual(m, { trying: "scx_devbox, Gaming", was: "scx_devbox, Automatic" });
   assert.equal(W.trialText(null), "");
 });
 
@@ -206,7 +205,7 @@ test("apply_edit_round_trip_and_size_limit", () => {
   assert.equal(r.index, 4);
   const doc = JSON.parse(r.doc);
   assert.equal(doc.rule.length, 5);
-  assert.equal(doc.sched_ext.power.performance, "lavd");
+  assert.equal(doc.sched_ext.power.performance, "devbox:throughput");
   assert.equal(JSON.parse(text).layer.rule.length, 4);
   assert.equal(plain(L.applyEdit(text, (layer) => S.setSlot(layer, "default", "bad one"))).code, "BadScheduler");
   // The edit also gets the whole answer, for the files below the layer.
@@ -297,8 +296,10 @@ test("rejects_hostile_args", () => {
     assert.equal(new RegExp(L.PROFILE).test(h), false);
   }
   for (const ok of ["firefox", "steam*", "Code - OSS", "my_app.v2", "a@b+c"]) assert.equal(L.checkRuleName(ok), "", ok);
-  for (const ok of ["eevdf", "bpfland", "scx_lavd:gaming", "lavd:powersave"]) assert.equal(new RegExp(L.CHOICE).test(ok), true, ok);
-  for (const bad of ["x:turbo", "a:b:c", "eevdf:auto2"]) assert.equal(new RegExp(L.CHOICE).test(bad), false, bad);
+  for (const ok of ["eevdf", "devbox", "devbox:gaming", "devbox:lowlatency"]) assert.equal(new RegExp(L.CHOICE).test(ok), true, ok);
+  for (const bad of ["x:turbo", "a:b:c", "eevdf:auto2", "bpfland", "lavd:gaming", "devbox:auto", "devbox:turbo"]) {
+    assert.equal(new RegExp(L.CHOICE).test(bad), false, bad);
+  }
 });
 
 test("confirms_match_plan", () => {
@@ -308,9 +309,6 @@ test("confirms_match_plan", () => {
     "config-reset": "Drop every setting, rule and profile you made here? scdr's own files apply again.",
     "bench": "Run the benchmark? Every CPU runs flat out for about a minute, so the screen may stutter.",
     "agent-off": "Stop following the focused window? The app you're using no longer gets a boost.",
-    "installer-install": "Install the extra CPU schedulers (scx-scheds and scx-tools)? Your package manager asks for your password.",
-    "installer-update": "Update the whole system, the schedulers included? Arch doesn't update one package alone.",
-    "installer-git": "Build the newest schedulers from the AUR (scx-scheds-git)? This can take several minutes.",
   });
   // Every command with a confirm that changes something shows what it would do first (uQ renders
   // the preview command's plan); the benchmark changes nothing, so it has none.
@@ -337,11 +335,9 @@ test("dbus_writes_allowlisted", () => {
   assert.deepEqual(Object.keys(timeouts).sort(), [...writes].sort());
   for (const w of writes) assert.equal(timeouts[w], 120000, w);
   // Only the page's own commands run: uQ Tasks (when installed), reads, the follow-focus and
-  // start switches, the scheduler installer with its previews, Pause, the settings files, the
+  // start switches, Pause, the settings files, the
   // benchmark and the importers.
   assert.deepEqual(commands().map((c) => c.id), ["tasks-here", "tasks-show", "state", "agent-state", "agent-on", "agent-off", "daemon-why", "start",
-    "installer-which", "installer-install", "installer-update", "installer-git",
-    "preview-installer-install", "preview-installer-update", "preview-installer-git",
     "preview-pause", "pause", "config", "config-set", "config-unset", "preview-config-reset", "config-reset",
     "check", "list", "list-all", "bench-check", "bench", "preview-import-ananicy", "preview-import-system76"]);
 });

@@ -73,14 +73,16 @@ test("skip pads the time spent hidden with zeros, at most the whole history", ()
 
 test("schedulerInfo names the running scheduler", () => {
   const name = (lines) => L.schedulerInfo(lines).name;
-  assert.deepEqual(plain(L.schedulerInfo(["sched_ext: devbox (started outside scdr; left alone)", "eevdf: x"])),
-    { name: "scx_devbox", note: "started outside scdr; left alone" });
-  assert.equal(name(["sched_ext: bpfland:auto (by scdr)"]), "bpfland");
-  assert.equal(name(["sched_ext: lavd:gaming (chosen by hand; scdr would pick bpfland:auto)"]), "lavd (gaming)");
-  assert.equal(name(["sched_ext: bpfland_1.0.14_g123 (started outside scdr; left alone)"]), "bpfland");
+  assert.deepEqual(plain(L.schedulerInfo(["sched_ext: devbox (by scdr)", "eevdf: x"])),
+    { name: "scx_devbox", note: "by scdr" });
+  assert.deepEqual(plain(L.schedulerInfo(["sched_ext: devbox (by scdr)", "devbox mode: gaming (a game runs)", "eevdf: x"])),
+    { name: "scx_devbox · Gaming", note: "automatic: a game runs" });
+  assert.deepEqual(plain(L.schedulerInfo(["sched_ext: devbox (trial)", "devbox mode: lowlatency (chosen)"])),
+    { name: "scx_devbox · Low latency", note: "mode chosen in settings" });
+  assert.equal(name(["sched_ext: lavd_1.1.0_x86_64 (started outside scdr; left alone)"]), "lavd");
   assert.equal(name(["sched_ext: eevdf (by scdr)", "eevdf: base_slice=3000us preempt=full"]), "Kernel default (EEVDF)");
+  assert.equal(name(["sched_ext: eevdf (this kernel can't run sched_ext schedulers)"]), "Kernel default (EEVDF)");
   assert.equal(name(["eevdf: base_slice=3000us preempt=full"]), "Kernel default (EEVDF)");
-  assert.equal(name(["sched_ext: scx_loader unavailable (no such name); install scx-tools"]), "Kernel default (EEVDF)");
   assert.equal(name([]), "Kernel default (EEVDF)");
   assert.equal(name(undefined), "Kernel default (EEVDF)");
 });

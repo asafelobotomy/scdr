@@ -1,11 +1,12 @@
 .pragma library
 .import "logic.js" as Logic
-// The scheduler parts of scdr's settings layer: which scheduler runs by default, while a game
-// runs and per power profile ([sched_ext]), the kernel scheduler's own knobs ([eevdf]), and a
-// trial run. Same values as the Plasma widget's Schedulers page. No Qt calls; Node tests it.
+// The scheduler parts of scdr's settings layer: whether scdr runs its own scheduler (scx_devbox)
+// and in which mode, by default, while a game runs and per power profile ([sched_ext]), the
+// kernel scheduler's own knobs ([eevdf]), and a trial run. Same values as the Plasma widget's
+// Schedulers page. No Qt calls; Node tests it.
 
 var PREEMPT = ["none", "voluntary", "full", "lazy"];
-var MODES = ["auto", "gaming", "powersave", "lowlatency", "server"];
+var MODES = ["auto", "desktop", "gaming", "throughput", "powersave", "lowlatency"];
 var SLICE_MIN = 100;
 var SLICE_MAX = 100000;
 
@@ -30,34 +31,40 @@ function slotPath(slot) {
     return goodKey(slot) && slot !== "enable" ? ["sched_ext", "power", slot] : null;
 }
 
-// The choice a slot has in the layer ("lavd:gaming", "eevdf"), or null when it isn't set.
+// The choice a slot has in the layer ("devbox:gaming", "eevdf"), or null when it isn't set.
 function slotCurrent(settings, slot) {
     var path = slotPath(slot);
     var v = path ? Logic.normChoice(Logic.lookup(settings.layer, path)) : "";
     return v === "" ? null : v;
 }
 
-// The choices for a slot: not set (with what applies then), the kernel's own, every installed
-// scheduler in each mode, and the layer's choice if it isn't installed.
+// "devbox" for automatic, "devbox:<mode>" otherwise.
+function modeValue(mode) {
+    return mode === "auto" ? "devbox" : "devbox:" + mode;
+}
+
+// The choices for a slot: not set (with what applies then), each mode, the kernel's own, and the
+// layer's choice if it is an old third-party name.
 function slotChoices(settings, slot) {
     var path = slotPath(slot);
     if (!path)
         return [];
     var fallback = Logic.normChoice(Logic.lookup(settings.base, path));
     var unset = fallback !== "" ? "Not set (" + Logic.choiceLabel(fallback) + ")"
-        : (slot === "default" ? "Not set (Kernel default)" : "Same as default");
-    var out = [{ text: unset, value: null }, { text: "Kernel default", value: "eevdf" }];
-    settings.installed.forEach(function (c) {
-        out.push({ text: c.label, value: Logic.normChoice(c.value) });
+        : (slot === "default" ? "Not set (scx_devbox, Automatic)" : "Same as default");
+    var out = [{ text: unset, value: null }];
+    MODES.forEach(function (m) {
+        var v = modeValue(m);
+        out.push({ text: Logic.choiceLabel(v) + (m === "auto" ? " (recommended)" : ""), value: v });
     });
+    out.push({ text: "Kernel default", value: "eevdf" });
     var cur = slotCurrent(settings, slot);
     if (cur !== null && !out.some(function (c) { return c.value === cur; }))
-        out.push({ text: Logic.choiceLabel(cur) + " (not installed)", value: cur });
+        out.push({ text: Logic.choiceLabel(cur), value: cur });
     return out;
 }
 
-// Sets a slot; a scheduler other than the kernel's also turns scdr's choosing on, so picking
-// one makes it run.
+// Sets a slot; scx_devbox in any mode also turns scdr's scheduler on, so picking one makes it run.
 function setSlot(layer, slot, choice) {
     var path = slotPath(slot);
     if (!path)
@@ -113,13 +120,11 @@ function setSlice(layer, power, value) {
     return Logic.setPath(layer, path, value);
 }
 
-// ---- Trying a scheduler ---------------------------------------------------------------
+// ---- Trying a mode ----------------------------------------------------------------------
 
-// The argument for TryScheduler ("bpfland:gaming"), or "" if the name or mode is odd.
-function tryArg(name, mode) {
-    var m = typeof mode === "string" && mode !== "" ? mode : "auto";
-    if (!goodKey(name) || MODES.indexOf(m) < 0)
-        return "";
-    var arg = name + ":" + m;
-    return new RegExp(Logic.CHOICE).test(arg) ? arg : "";
+// The argument for TryScheduler ("devbox:gaming", "devbox", "eevdf"), or "" if the mode is odd.
+function tryArg(mode) {
+    if (mode === "eevdf")
+        return "eevdf";
+    return MODES.indexOf(mode) < 0 ? "" : modeValue(mode);
 }

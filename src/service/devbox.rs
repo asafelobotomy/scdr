@@ -48,6 +48,8 @@ pub struct DevboxSample {
     /// How long focused tasks waited from queued to running, ms.
     pub wait_max_ms: f64,
     pub wait_avg_ms: f64,
+    /// The mode the scheduler ran in (loaders that take modes).
+    pub mode: String,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -92,7 +94,9 @@ fn keep_delegating(
     let since = *gone_since.get_or_insert(now);
     now.duration_since(since) < GRACE
 }
-const SUPPORTED_API: &str = "1";
+/// Hint formats scdr writes: 1 (focus, apps, neutral), 2 (plus mode; a
+/// version 1 loader skips the line).
+const SUPPORTED_API: [&str; 2] = ["1", "2"];
 pub const HINTS_FILE: &str = "devbox-hints";
 
 /// Samples kept for the widget (it gets Samples at least every 2 s).
@@ -104,7 +108,7 @@ fn devbox_takes_hints() -> bool {
         .filter(system::SchedExt::is_active)
         .and_then(|s| s.ops)
         .is_some_and(|ops| ops == "devbox");
-    running && fs::read_to_string(API).is_ok_and(|v| v.trim() == SUPPORTED_API)
+    running && fs::read_to_string(API).is_ok_and(|v| SUPPORTED_API.contains(&v.trim()))
 }
 
 impl Service {
@@ -167,6 +171,15 @@ impl Service {
         self.write_hints();
     }
 
+    /// The mode the policy wants scx_devbox in; written with the hints.
+    pub fn set_devbox_mode(&mut self, mode: Option<crate::config::policy::Mode>) {
+        self.devbox_mode = mode;
+    }
+
+    pub fn devbox_mode(&self) -> Option<crate::config::policy::Mode> {
+        self.devbox_mode
+    }
+
     /// Whether the foreground and background roles are left to devbox.
     pub fn devbox_hints(&self) -> bool {
         self.devbox_hints
@@ -201,6 +214,8 @@ impl Service {
         }
         // Agent tools: work the user waits on, so neither boosted nor held back.
         lines.extend(self.tools_slice_cgroups().into_iter().map(|cg| format!("neutral {cg}")));
+        // The scheduler's mode (an older loader skips the line).
+        lines.extend(self.devbox_mode.map(|m| format!("mode {m}")));
         let text = lines.join("\n") + "\n";
         if self.hints_written.as_deref() == Some(text.as_str()) {
             return;
