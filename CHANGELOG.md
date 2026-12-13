@@ -8,6 +8,7 @@
 - `[sched_ext]` is on by default and scdr depends on `scx-devbox`. On a kernel without sched_ext the Scheduling page says so and the kernel's own scheduler stays.
 - Older `[sched_ext]` choices that name a third-party scheduler (`lavd:gaming`, `bpfland`, Bindle's old `40-bindle-sched-ext.toml`) still load as the nearest devbox mode, with a warning (new problem code SCDR-028; SCDR-001 retired).
 - If scx_devbox is stopped by hand or ejected by the kernel, scdr leaves the kernel's own scheduler until its choice changes, and a failed start is retried once a minute instead of every two seconds. Restarting scdrd (an upgrade) no longer stops and restarts the scheduler; pausing still does.
+- `scx_devbox.service` is skipped on a kernel without sched_ext (`ConditionPathExists=/sys/kernel/sched_ext`), so enabling it at boot is safe everywhere.
 - The Scheduling page and the Plasma widget's Schedulers page show the running mode and why, list the modes with a Try button each, and drop the "Available schedulers" installer.
 
 ## 0.8.2 — 2026-12-13

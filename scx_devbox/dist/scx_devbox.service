@@ -4,6 +4,8 @@ Documentation=file://@DOCDIR@/README.md
 # Only one sched_ext scheduler can run: scx_devbox replaces scx_loader's.
 Conflicts=scx.service scx_loader.service
 After=scdrd.service
+# A kernel without sched_ext skips it quietly instead of failing at boot.
+ConditionPathExists=/sys/kernel/sched_ext
 StartLimitIntervalSec=120
 StartLimitBurst=3
 
