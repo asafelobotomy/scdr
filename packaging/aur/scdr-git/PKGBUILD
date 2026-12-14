@@ -1,9 +1,9 @@
 # Maintainer: asafelobotomy <213836723+asafelobotomy@users.noreply.github.com>
 
-# Split package: scdr-git (MPL-2.0) and scx-devbox-git (GPL-2.0, a sched_ext
-# scheduler). Building scx-devbox needs a running kernel with sched_ext.
+# Split package: scdr-git (MPL-2.0) and scx-uq-git (GPL-2.0, a sched_ext
+# scheduler). Building scx-uq needs a running kernel with sched_ext.
 pkgbase=scdr-git
-pkgname=('scdr-git' 'scx-devbox-git')
+pkgname=('scdr-git' 'scx-uq-git')
 _pkgname=scdr
 pkgver=0.6.4.r0.g79e5831
 pkgrel=1
@@ -35,7 +35,7 @@ build() {
   export RUSTUP_TOOLCHAIN=stable
   export CARGO_TARGET_DIR=target
   cargo build --frozen --release
-  make -C scx_devbox BUILD="$srcdir/scx_devbox" "$srcdir/scx_devbox/scx_devbox"
+  make -C scx_uq BUILD="$srcdir/scx_uq" "$srcdir/scx_uq/scx_uq"
 }
 
 check() {
@@ -51,8 +51,8 @@ check() {
 
 package_scdr-git() {
   install=scdr.install
-  # scx-devbox is scdr's own scheduler: scdr runs it on kernels with sched_ext.
-  depends=('libgcc' 'glibc' 'dbus' 'systemd' 'scx-devbox')
+  # scx-uq is scdr's own scheduler: scdr runs it on kernels with sched_ext.
+  depends=('libgcc' 'glibc' 'dbus' 'systemd' 'scx-uq')
   optdepends=('pipewire: audio-client role (pw-dump)'
               'gamemode: game role'
               'power-profiles-daemon: per-power-profile roles'
@@ -67,16 +67,17 @@ package_scdr-git() {
   ./packaging/install.sh "$pkgdir" target/release
 }
 
-package_scx-devbox-git() {
-  pkgdesc="sched_ext scheduler for low-end machines doing development with LLM agent apps (git)"
+package_scx-uq-git() {
+  pkgdesc="scx_uQ, uQ's sched_ext scheduler: the focused app and short tasks first, builds wait (git)"
   license=('GPL-2.0-only')
-  install=scx-devbox.install
+  install=scx-uq.install
   depends=('glibc' 'libbpf')
   optdepends=('scdr: runs it, switches its mode, and sends per-process and focus hints')
-  provides=('scx-devbox')
-  conflicts=('scx-devbox')
+  provides=('scx-uq')
+  conflicts=('scx-uq')
+  replaces=('scx-devbox-git')
 
   cd "$_pkgname"
-  make -C scx_devbox BUILD="$srcdir/scx_devbox" DESTDIR="$pkgdir" \
+  make -C scx_uq BUILD="$srcdir/scx_uq" DESTDIR="$pkgdir" \
     PREFIX=/usr UNITDIR=/usr/lib/systemd/system install
 }

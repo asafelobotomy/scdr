@@ -36,30 +36,30 @@ Item {
             tryVerify(() => row.value === true);
             h.flip(row, false);
             tryVerify(() => h.writes().length === 1);
-            compare(h.sentLayer().sched_ext, { enable: false, default: "devbox", power: { performance: "devbox:throughput" } });
+            compare(h.sentLayer().sched_ext, { enable: false, default: "uq", power: { performance: "uq:throughput" } });
         }
 
         function test_power_and_gaming_slots() {
             load();
             const perf = h.findNamed("scheduler-performance");
-            tryCompare(perf, "currentText", "scx_devbox, Throughput");
+            tryCompare(perf, "currentText", "scx_uQ, Throughput");
             const gaming = h.findNamed("scheduler-gaming");
             tryCompare(gaming, "currentText", "Same as default");
-            h.pick(gaming, "scx_devbox, Low latency");
+            h.pick(gaming, "scx_uQ, Low latency");
             tryVerify(() => h.writes().length === 1);
-            compare(h.sentLayer().sched_ext.gaming, "devbox:lowlatency");
+            compare(h.sentLayer().sched_ext.gaming, "uq:lowlatency");
             h.fake.calls = [];
             h.pick(perf, "Same as default");
             tryVerify(() => h.writes().length === 1);
-            compare(h.sentLayer().sched_ext, { enable: true, default: "devbox" });
+            compare(h.sentLayer().sched_ext, { enable: true, default: "uq" });
         }
 
         function test_running_now_and_why_not() {
-            load(settingsWith({ current_scheduler: "devbox", current_mode: "gaming" }));
-            tryVerify(() => h.findLabel("Running now: scx_devbox, Gaming.") !== null);
+            load(settingsWith({ current_scheduler: "uq", current_mode: "gaming" }));
+            tryVerify(() => h.findLabel("Running now: scx_uQ, Gaming.") !== null);
             load(settingsWith({ current_scheduler: "eevdf", current_mode: null,
                                 scheduler: Object.assign({}, h.settingsDoc().scheduler, { installed: false }) }));
-            tryVerify(() => h.findLabel("Running now: Kernel default. scx_devbox isn't installed: install the scx-devbox package.") !== null);
+            tryVerify(() => h.findLabel("Running now: Kernel default. scx_uQ isn't installed: install the scx-uq package.") !== null);
         }
 
         function test_try_and_stop() {
@@ -69,10 +69,10 @@ Item {
             tryVerify(() => tryGaming.enabled);
             tryGaming.clicked();
             tryVerify(() => h.writes().length === 1);
-            compare(h.writes()[0].slice(0, 3), ["call", "TryScheduler", ["devbox:gaming"]]);
+            compare(h.writes()[0].slice(0, 3), ["call", "TryScheduler", ["uq:gaming"]]);
             h.findNamed("try-auto").clicked();
             tryVerify(() => h.writes().length === 2);
-            compare(h.writes()[1][2], ["devbox"]);
+            compare(h.writes()[1][2], ["uq"]);
             h.findNamed("try-eevdf").clicked();
             tryVerify(() => h.writes().length === 3);
             compare(h.writes()[2][2], ["eevdf"]);
@@ -87,8 +87,8 @@ Item {
         }
 
         function test_trial_banner() {
-            load(settingsWith({ trial: { trying: "devbox:gaming", was: "eevdf" } }));
-            tryVerify(() => h.findLabel("Trying scx_devbox, Gaming (was Kernel default). It isn't saved; stop the trial to go back.") !== null);
+            load(settingsWith({ trial: { trying: "uq:gaming", was: "eevdf" } }));
+            tryVerify(() => h.findLabel("Trying scx_uQ, Gaming (was Kernel default). It isn't saved; stop the trial to go back.") !== null);
             h.findNamed("trial-stop").clicked();
             tryVerify(() => h.writes().length === 1);
             compare(h.writes()[0].slice(0, 3), ["call", "EndSchedulerTrial", []]);

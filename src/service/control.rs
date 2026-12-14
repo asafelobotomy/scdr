@@ -67,16 +67,16 @@ impl WidgetState {
 }
 
 /// The fast-moving numbers behind the `Samples` D-Bus property, for live
-/// graphs: pressure in whole percent and scx_devbox's latest samples.
+/// graphs: pressure in whole percent and scx_uq's latest samples.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WidgetSamples {
     pub cpu_pressure: Option<f64>,
     pub memory_pressure: Option<f64>,
     pub io_pressure: Option<f64>,
-    /// scx_devbox samples (one a second), a short rolling window; the
+    /// scx_uq samples (one a second), a short rolling window; the
     /// widget keeps the history and skips those it has by `seq`. Empty
-    /// unless devbox runs.
-    pub devbox: Vec<super::devbox::DevboxSample>,
+    /// unless uq runs.
+    pub uq: Vec<super::scx_uq::UqSample>,
 }
 
 impl Service {
@@ -122,8 +122,8 @@ impl Service {
         tracing::info!("resumed");
         self.save_runtime();
         self.apply_system();
-        // Hints first, so the rescan doesn't renice what devbox handles.
-        self.sync_devbox();
+        // Hints first, so the rescan doesn't renice what uq handles.
+        self.sync_uq();
         self.rescan();
     }
 
@@ -201,7 +201,7 @@ impl Service {
 
     pub fn widget_samples(&self) -> WidgetSamples {
         let (cpu_pressure, memory_pressure, io_pressure) = self.pressure_numbers();
-        WidgetSamples { cpu_pressure, memory_pressure, io_pressure, devbox: self.devbox_samples.clone() }
+        WidgetSamples { cpu_pressure, memory_pressure, io_pressure, uq: self.uq_samples.clone() }
     }
 
     /// CPU, memory and io pressure in whole percent: each change is sent

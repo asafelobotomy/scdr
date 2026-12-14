@@ -17,15 +17,15 @@ fix = "Update scdr."
 id = "SCDR-002"
 severity = "warn"
 title = "A scheduler couldn't be started"
-means = "scdr couldn't start or stop its own scheduler, scx_devbox, so the running scheduler stays as it was. scdr tries again a minute later."
-fix = "Run `journalctl -u scx_devbox` to see why, and check that your kernel supports sched_ext (linux-zen and linux-cachyos do)."
+means = "scdr couldn't start or stop its own scheduler, scx_uQ, so the running scheduler stays as it was. scdr tries again a minute later."
+fix = "Run `journalctl -u scx_uq` to see why, and check that your kernel supports sched_ext (Arch's linux, linux-zen and linux-cachyos do)."
 
 [[code]]
 id = "SCDR-003"
 severity = "warn"
 title = "scdr's scheduler couldn't be stopped"
-means = "On pause, scdr couldn't stop scx_devbox, so it keeps running."
-fix = "Run `sudo systemctl stop scx_devbox`, then `journalctl -u scx_devbox` to see why."
+means = "On pause, scdr couldn't stop scx_uQ, so it keeps running."
+fix = "Run `sudo systemctl stop scx_uq`, then `journalctl -u scx_uq` to see why."
 
 [[code]]
 id = "SCDR-004"
@@ -149,8 +149,8 @@ fix = "Nothing to do for a program that closed. If one app is always refused, ch
 [[code]]
 id = "SCDR-021"
 severity = "warn"
-title = "Focus hints for scx_devbox couldn't be written"
-means = "scdr couldn't pass the focused app to the scx_devbox scheduler, so it schedules without knowing what is in front."
+title = "Focus hints for scx_uQ couldn't be written"
+means = "scdr couldn't pass the focused app to the scx_uQ scheduler, so it schedules without knowing what is in front."
 fix = "Check that /run/scdr exists; restart scdrd."
 
 [[code]]
@@ -199,5 +199,5 @@ fix = "Check it with powerprofilesctl; restart it with sudo systemctl restart po
 id = "SCDR-028"
 severity = "warn"
 title = "A config file names a third-party scheduler"
-means = "scdr runs only its own scheduler, scx_devbox, now. A [sched_ext] choice such as lavd or bpfland was read as scx_devbox in the nearest mode."
-fix = "Change the line the message names to devbox (automatic) or devbox:<mode>, or remove it. Bindle's old scdr-sched-ext file is /etc/scdr/rules.d/40-bindle-sched-ext.toml."
+means = "scdr runs only its own scheduler, scx_uQ, now. A [sched_ext] choice such as lavd or bpfland was read as scx_uQ in the nearest mode."
+fix = "Change the line the message names to uq (automatic) or uq:<mode>, or remove it. Bindle's old scdr-sched-ext file is /etc/scdr/rules.d/40-bindle-sched-ext.toml."

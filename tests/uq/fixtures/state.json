@@ -4,7 +4,7 @@
   "power_profile": "balanced",
   "cpu_pressure": 34.2,
   "pressure_active": false,
-  "scheduler": ["sched_ext: devbox (by scdr)", "devbox mode: desktop (desktop)"],
+  "scheduler": ["sched_ext: scx_uq (by scdr)", "scx_uq mode: desktop (desktop)"],
   "roles": [
     ["foreground", "desktop", true],
     ["audio", "realtime", true],
@@ -18,5 +18,5 @@
   ],
   "memory_pressure": 1.5,
   "io_pressure": 0.2,
-  "devbox": []
+  "uq": []
 }

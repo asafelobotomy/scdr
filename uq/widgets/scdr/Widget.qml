@@ -69,7 +69,7 @@ Item {
         }
     }
 
-    // The Samples property: the pressure numbers and scx_devbox's samples.
+    // The Samples property: the pressure numbers and scx_uq's samples.
     function ingestSamples(text) {
         var x = L.parseSamples(text);
         if (!x || scdr === null)
@@ -161,7 +161,7 @@ Item {
         refresh();
     }
 
-    // Without scx_devbox samples Samples only changes when a value does: record pressure once a
+    // Without scx_uq samples Samples only changes when a value does: record pressure once a
     // second (as Plasma's widget does), and re-read State now and then in case a change was missed.
     // Only while on screen: nothing shows the history otherwise.
     Timer {

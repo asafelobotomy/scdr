@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-2.0 */
 /*
- * scdr's focus hints, for the loader (see devbox.focus.h for what the
+ * scdr's focus hints, for the loader (see uq.focus.h for what the
  * scheduler does with them).
  *
- * scdr writes /run/scdr/devbox-hints (in its own runtime directory, the
+ * scdr writes /run/scdr/uq-hints (in its own runtime directory, the
  * one place its sandbox lets it write; atomically, by rename), one hint per
  * line:
  *
@@ -16,20 +16,20 @@
  * The loader resolves each path to its cgroup id (the inode number of its
  * cgroupfs directory, which is what the kernel uses as the id), stores the
  * ids and levels in the scheduler's .bss and bumps hints_gen so tasks
- * recompute their class. /run/scx_devbox/api, which only needs to be
+ * recompute their class. /run/scx_uq/api, which only needs to be
  * readable by scdr, tells it that this loader takes hints.
  */
-#ifndef __DEVBOX_HINTS_H
-#define __DEVBOX_HINTS_H
+#ifndef __UQ_HINTS_H
+#define __UQ_HINTS_H
 
 #include <poll.h>
 #include <sys/inotify.h>
 #include <sys/stat.h>
 
 #define HINTS_DIR	"/run/scdr"
-#define HINTS_NAME	"devbox-hints"
+#define HINTS_NAME	"uq-hints"
 #define HINTS_FILE	HINTS_DIR "/" HINTS_NAME
-#define API_DIR		"/run/scx_devbox"
+#define API_DIR		"/run/scx_uq"
 #define HINTS_API	API_DIR "/api"
 /* 2: takes `mode` lines. scdr accepts 1 and 2; a 1 loader skips the line. */
 #define HINTS_API_VERSION "2\n"
@@ -51,7 +51,7 @@ static bool cgroup_id(const char *path, __u64 *id)
 	char full[4096];
 	struct stat st;
 
-	if (path[0] != '/' || strstr(path, "/../") ||
+	if (path[0] != '/' || strstr(path, "/..") ||
 	    snprintf(full, sizeof(full), "/sys/fs/cgroup%s", path) >= (int)sizeof(full) ||
 	    stat(full, &st) || !S_ISDIR(st.st_mode))
 		return false;
@@ -60,7 +60,7 @@ static bool cgroup_id(const char *path, __u64 *id)
 }
 
 /* Reads the hints file (missing = no hints) into the scheduler. */
-static void hints_load(struct scx_devbox *skel, bool verbose_log)
+static void hints_load(struct scx_uq *skel, bool verbose_log)
 {
 	__u64 focus[MAX_HINTS] = { 0 }, apps[MAX_HINTS] = { 0 }, neutral[MAX_HINTS] = { 0 };
 	__u32 focus_lv[MAX_HINTS] = { 0 }, apps_lv[MAX_HINTS] = { 0 }, neutral_lv[MAX_HINTS] = { 0 };

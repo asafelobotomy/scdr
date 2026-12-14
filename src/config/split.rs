@@ -3,7 +3,7 @@
 //! An agent app (Claude Desktop) runs its tools inside its own app scope:
 //! Claude Code sessions, their shells, test runs, compilers, VMs and MCP
 //! servers. Sharing the scope makes them part of "the focused app" for
-//! every per-unit control (scx_devbox's focus, CPU/IO weights, memory
+//! every per-unit control (scx_uq's focus, CPU/IO weights, memory
 //! limits). For the apps listed here, scdr moves each tool's process tree
 //! into a scope of its own (`app-<app>-tools-<pid>.scope`), so the app's
 //! own processes (its UI) and its tools can be treated apart.

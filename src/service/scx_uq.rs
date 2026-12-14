@@ -1,4 +1,4 @@
-//! Delegating the focus roles to scx_devbox.
+//! Delegating the focus roles to scx_uq.
 //!
 //! Without help, scdr boosts the focused app by renicing and re-slicing
 //! every thread of every process in it, and asks systemd to change its
@@ -6,16 +6,16 @@
 //! (the background role). Each focus change costs hundreds of syscalls and
 //! a couple of systemctl runs, and lands after the click.
 //!
-//! scx_devbox can do both in the scheduler instead. When it runs and its
-//! loader announces the hints API (/run/scx_devbox/api), scdr writes the
+//! scx_uq can do both in the scheduler instead. When it runs and its
+//! loader announces the hints API (/run/scx_uq/api), scdr writes the
 //! focused app's cgroup, each user's app.slice and agent tools slices (as
-//! neutral: never held back) to `devbox-hints` in its
+//! neutral: never held back) to `uq-hints` in its
 //! runtime directory; the loader turns them into cgroup ids in the
 //! scheduler's memory. The foreground and background roles then step aside:
 //! a focus change is one small file write, and unfocused apps are weighted
 //! down only while the CPUs are actually contended, measured by the
 //! scheduler at each enqueue. Rules, and the audio and game roles, are
-//! unchanged. If devbox goes away, scdr takes the roles back.
+//! unchanged. If uq goes away, scdr takes the roles back.
 
 use super::Service;
 use super::roles::{app_slice, cgroup_pids};
@@ -25,13 +25,13 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
 
-const API: &str = "/run/scx_devbox/api";
-const STATS: &str = "/run/scx_devbox/stats";
+const API: &str = "/run/scx_uq/api";
+const STATS: &str = "/run/scx_uq/stats";
 
-/// One second of scx_devbox's scheduling, from its stats file.
+/// One second of scx_uq's scheduling, from its stats file.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct DevboxSample {
+pub struct UqSample {
     pub seq: u64,
     pub time: i64,
     /// Enqueues per second: interactive, batch, of focused tasks, and of
@@ -55,29 +55,29 @@ pub struct DevboxSample {
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 struct StatsFile {
-    samples: Vec<DevboxSample>,
+    samples: Vec<UqSample>,
 }
 
 /// Samples in @text newer than @last_seq (all of them if the loader
 /// restarted and its sequence went back), and the newest seq seen.
-fn new_samples(text: &str, last_seq: u64) -> (Vec<DevboxSample>, u64) {
+fn new_samples(text: &str, last_seq: u64) -> (Vec<UqSample>, u64) {
     let Ok(file) = serde_json::from_str::<StatsFile>(text) else {
         return (Vec::new(), last_seq);
     };
     let newest = file.samples.iter().map(|s| s.seq).max().unwrap_or(0);
     let from = if newest < last_seq { 0 } else { last_seq };
-    let fresh: Vec<DevboxSample> = file.samples.into_iter().filter(|s| s.seq > from).collect();
+    let fresh: Vec<UqSample> = file.samples.into_iter().filter(|s| s.seq > from).collect();
     (fresh, newest.max(if newest < last_seq { 0 } else { last_seq }))
 }
 
-/// How long devbox may be gone before scdr takes the roles back. Restarting
+/// How long uq may be gone before scdr takes the roles back. Restarting
 /// it (a package upgrade) takes a second or two; taking over for that window
 /// re-weights every app, and leaves the machine on EEVDF with each app's
-/// tools competing with its UI. The hints file stays, so devbox picks the
+/// tools competing with its UI. The hints file stays, so uq picks the
 /// focus straight back up when it returns.
 const GRACE: std::time::Duration = std::time::Duration::from_secs(10);
 
-/// Whether to stay delegated, given whether devbox takes hints right now.
+/// Whether to stay delegated, given whether uq takes hints right now.
 fn keep_delegating(
     delegated: bool,
     available: bool,
@@ -97,36 +97,36 @@ fn keep_delegating(
 /// Hint formats scdr writes: 1 (focus, apps, neutral), 2 (plus mode; a
 /// version 1 loader skips the line).
 const SUPPORTED_API: [&str; 2] = ["1", "2"];
-pub const HINTS_FILE: &str = "devbox-hints";
+pub const HINTS_FILE: &str = "uq-hints";
 
 /// Samples kept for the widget (it gets Samples at least every 2 s).
 const SAMPLE_WINDOW: usize = 5;
 
-/// Whether scx_devbox is the running sched_ext scheduler and takes hints.
-fn devbox_takes_hints() -> bool {
+/// Whether scx_uq is the running sched_ext scheduler and takes hints.
+fn uq_takes_hints() -> bool {
     let running = system::sched_ext()
         .filter(system::SchedExt::is_active)
         .and_then(|s| s.ops)
-        .is_some_and(|ops| ops == "devbox");
+        .is_some_and(|ops| ops == "uq");
     running && fs::read_to_string(API).is_ok_and(|v| SUPPORTED_API.contains(&v.trim()))
 }
 
 impl Service {
-    /// From the policy tick: switch delegation on or off as devbox comes
+    /// From the policy tick: switch delegation on or off as uq comes
     /// and goes, and keep the hints current.
-    pub fn sync_devbox(&mut self) {
+    pub fn sync_uq(&mut self) {
         let eligible = !self.dry_run && !self.paused && self.hints_path.is_some();
         let on = eligible
             && keep_delegating(
-                self.devbox_hints,
-                devbox_takes_hints(),
-                &mut self.devbox_gone_since,
+                self.uq_hints,
+                uq_takes_hints(),
+                &mut self.uq_gone_since,
                 std::time::Instant::now(),
             );
-        if on != self.devbox_hints {
-            self.devbox_hints = on;
+        if on != self.uq_hints {
+            self.uq_hints = on;
             tracing::info!(
-                "scx_devbox focus hints {}: foreground and background roles {}",
+                "scx_uq focus hints {}: foreground and background roles {}",
                 if on { "on" } else { "off" },
                 if on { "handled in the scheduler" } else { "applied by scdr again" }
             );
@@ -138,51 +138,51 @@ impl Service {
             self.reevaluate(pids);
         }
         self.write_hints();
-        self.read_devbox_stats();
+        self.read_uq_stats();
     }
 
-    /// The samples devbox wrote since the last tick, for the widget.
-    fn read_devbox_stats(&mut self) {
+    /// The samples uq wrote since the last tick, for the widget.
+    fn read_uq_stats(&mut self) {
         let running = system::sched_ext()
             .filter(system::SchedExt::is_active)
             .and_then(|s| s.ops)
-            .is_some_and(|ops| ops == "devbox");
+            .is_some_and(|ops| ops == "uq");
         let text = if running { fs::read_to_string(STATS).unwrap_or_default() } else { String::new() };
-        let (fresh, seq) = new_samples(&text, self.devbox_seq);
+        let (fresh, seq) = new_samples(&text, self.uq_seq);
         // The loader restarted: drop the old run's samples.
-        if seq < self.devbox_seq {
-            self.devbox_samples.clear();
+        if seq < self.uq_seq {
+            self.uq_samples.clear();
         }
         // A short rolling window, not just this tick's: a policy step
         // between two State updates (a power profile change) would
         // otherwise replace samples the widget never saw. It skips the
         // ones it has by sequence number.
-        self.devbox_samples.extend(fresh);
-        let excess = self.devbox_samples.len().saturating_sub(SAMPLE_WINDOW);
-        self.devbox_samples.drain(..excess);
-        self.devbox_seq = seq;
+        self.uq_samples.extend(fresh);
+        let excess = self.uq_samples.len().saturating_sub(SAMPLE_WINDOW);
+        self.uq_samples.drain(..excess);
+        self.uq_seq = seq;
     }
 
     /// Pausing or stopping: hand the roles back and remove the hints, so
-    /// devbox doesn't keep favouring the last focused app without scdr.
+    /// uq doesn't keep favouring the last focused app without scdr.
     pub(super) fn drop_hints(&mut self) {
-        self.devbox_hints = false;
-        self.devbox_gone_since = None;
+        self.uq_hints = false;
+        self.uq_gone_since = None;
         self.write_hints();
     }
 
-    /// The mode the policy wants scx_devbox in; written with the hints.
-    pub fn set_devbox_mode(&mut self, mode: Option<crate::config::policy::Mode>) {
-        self.devbox_mode = mode;
+    /// The mode the policy wants scx_uq in; written with the hints.
+    pub fn set_uq_mode(&mut self, mode: Option<crate::config::policy::Mode>) {
+        self.uq_mode = mode;
     }
 
-    pub fn devbox_mode(&self) -> Option<crate::config::policy::Mode> {
-        self.devbox_mode
+    pub fn uq_mode(&self) -> Option<crate::config::policy::Mode> {
+        self.uq_mode
     }
 
-    /// Whether the foreground and background roles are left to devbox.
-    pub fn devbox_hints(&self) -> bool {
-        self.devbox_hints
+    /// Whether the foreground and background roles are left to uq.
+    pub fn uq_hints(&self) -> bool {
+        self.uq_hints
     }
 
     /// The hints for the current sessions; removes the file when off.
@@ -190,13 +190,13 @@ impl Service {
         let Some(path) = self.hints_path.clone() else {
             return;
         };
-        if !self.devbox_hints {
+        if !self.uq_hints {
             if self.hints_written.take().is_some() {
                 let _ = fs::remove_file(&path);
             }
             return;
         }
-        // The roles devbox stands in for, as switched and for this power profile.
+        // The roles uq stands in for, as switched and for this power profile.
         let roles = self.config.roles.for_power(self.power_profile.as_deref());
         let wanted = |r: Role| self.role_enabled(r) && roles.get(r).is_some();
         let mut lines: Vec<String> = self
@@ -215,7 +215,7 @@ impl Service {
         // Agent tools: work the user waits on, so neither boosted nor held back.
         lines.extend(self.tools_slice_cgroups().into_iter().map(|cg| format!("neutral {cg}")));
         // The scheduler's mode (an older loader skips the line).
-        lines.extend(self.devbox_mode.map(|m| format!("mode {m}")));
+        lines.extend(self.uq_mode.map(|m| format!("mode {m}")));
         let text = lines.join("\n") + "\n";
         if self.hints_written.as_deref() == Some(text.as_str()) {
             return;
@@ -262,13 +262,13 @@ mod tests {
     }
 
     #[test]
-    fn a_devbox_restart_doesnt_hand_the_roles_back() {
+    fn a_uq_restart_doesnt_hand_the_roles_back() {
         use super::{GRACE, keep_delegating};
         use std::time::{Duration, Instant};
         let t0 = Instant::now();
         let mut gone = None;
         assert!(keep_delegating(false, true, &mut gone, t0));
-        // devbox restarting: still delegated within the grace period...
+        // uq restarting: still delegated within the grace period...
         assert!(keep_delegating(true, false, &mut gone, t0 + Duration::from_secs(1)));
         assert!(keep_delegating(true, false, &mut gone, t0 + Duration::from_secs(5)));
         // ...and back before it ran out: the clock resets.
@@ -291,7 +291,7 @@ mod tests {
         let config = Config::from_sources(vec![("r.toml".into(), roles.into())]).unwrap();
         let mut svc = Service::new(config, false);
         svc.hints_path = Some(path.clone());
-        svc.devbox_hints = true;
+        svc.uq_hints = true;
         svc.session(1000, ":1.5").foreground = Some(("/user.slice/x/app.slice/app-a-1.scope".into(), 42));
         svc.write_hints();
         assert_eq!(
@@ -305,8 +305,8 @@ mod tests {
             std::fs::read_to_string(&path).unwrap(),
             "apps /user.slice/user-1000.slice/user@1000.service/app.slice\n"
         );
-        // Off again: the file goes, so a devbox reading it falls back too.
-        svc.devbox_hints = false;
+        // Off again: the file goes, so a uq reading it falls back too.
+        svc.uq_hints = false;
         svc.write_hints();
         assert!(!path.exists());
         std::fs::remove_dir_all(&dir).unwrap();

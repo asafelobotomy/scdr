@@ -1,8 +1,8 @@
 #!/bin/sh
 # A/B latbench across schedulers, alternating rounds to spread out
 # background noise. Each argument is a scheduler: "eevdf", or a path to a
-# scx_devbox binary. Needs run0 (or sudo via SUDO=sudo) to switch.
-#   tools/abtest.sh eevdf /usr/bin/scx_devbox ./build/scx_devbox
+# scx_uq binary. Needs run0 (or sudo via SUDO=sudo) to switch.
+#   tools/abtest.sh eevdf /usr/bin/scx_uq ./build/scx_uq
 # LAUNCH=service (default) runs the bench as a transient user service: nice
 # 0, default slice. LAUNCH=scope inherits the caller's nice and slice, e.g.
 # scdr's foreground boost when run from the focused app's terminal: the case

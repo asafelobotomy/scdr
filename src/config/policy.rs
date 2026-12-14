@@ -1,16 +1,16 @@
-//! System-wide policy: whether scdr's own sched_ext scheduler (scx_devbox)
+//! System-wide policy: whether scdr's own sched_ext scheduler (scx_uq)
 //! runs and in which mode, EEVDF tuning, and the CPU pressure thresholds
 //! for the background role.
 //!
 //! ```toml
-//! [sched_ext]                    # scx_devbox; needs a sched_ext kernel
+//! [sched_ext]                    # scx_uq; needs a sched_ext kernel
 //! enable = true
-//! default = "devbox"             # "devbox" = automatic mode; "eevdf" = none
-//! gaming = "devbox:gaming"       # optional: while a GameMode game runs
+//! default = "uq"             # "uq" = automatic mode; "eevdf" = none
+//! gaming = "uq:gaming"       # optional: while a GameMode game runs
 //! [sched_ext.power]
-//! power-saver = "devbox:powersave"
+//! power-saver = "uq:powersave"
 //!
-//! [eevdf]                        # used while scx_devbox doesn't run
+//! [eevdf]                        # used while scx_uq doesn't run
 //! preempt = "full"
 //! [eevdf.power.power-saver]
 //! preempt = "lazy"
@@ -22,7 +22,7 @@
 //! ```
 //!
 //! scdr used to drive third-party schedulers through scx_loader. Those
-//! names (`lavd:gaming`, `bpfland`) still load: each becomes scx_devbox in
+//! names (`lavd:gaming`, `bpfland`) still load: each becomes scx_uq in
 //! the matching mode, with a warning, so older config files keep working.
 
 use super::ConfigError;
@@ -32,7 +32,7 @@ use std::fmt;
 use std::path::Path;
 use std::str::FromStr;
 
-/// scx_devbox's modes. `Auto` lets scdr pick one of the others from what
+/// scx_uq's modes. `Auto` lets scdr pick one of the others from what
 /// the machine is doing; the rest pin it. Modes are tunables the running
 /// scheduler takes at once, without reloading.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -72,11 +72,11 @@ impl fmt::Display for Mode {
     }
 }
 
-/// A scheduler choice: the kernel's EEVDF, or scx_devbox in a mode.
+/// A scheduler choice: the kernel's EEVDF, or scx_uq in a mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SchedChoice {
     Eevdf,
-    Devbox(Mode),
+    Uq(Mode),
 }
 
 /// scx_loader's mode names, for third-party choices in older config files.
@@ -90,7 +90,7 @@ const LEGACY_MODES: [(&str, Mode); 5] = [
 
 impl SchedChoice {
     /// Like `parse`, but a third-party scheduler from an older config
-    /// (`lavd:gaming`) becomes scx_devbox in the nearest mode; the second
+    /// (`lavd:gaming`) becomes scx_uq in the nearest mode; the second
     /// value then says so, for a warning.
     pub fn parse_lenient(s: &str) -> Result<(Self, Option<String>), String> {
         if let Ok(c) = s.parse() {
@@ -103,14 +103,14 @@ impl SchedChoice {
         let Some((_, mode)) = LEGACY_MODES.iter().find(|(m, _)| *m == mode) else {
             return Err(format!("unknown mode {mode:?} (one of {})", MODES.join(", ")));
         };
-        let choice = SchedChoice::Devbox(*mode);
+        let choice = SchedChoice::Uq(*mode);
         Ok((choice, Some(format!("{s:?} is a third-party scheduler scdr no longer runs; using {choice}"))))
     }
 
     pub fn mode(self) -> Option<Mode> {
         match self {
             SchedChoice::Eevdf => None,
-            SchedChoice::Devbox(m) => Some(m),
+            SchedChoice::Uq(m) => Some(m),
         }
     }
 }
@@ -118,17 +118,17 @@ impl SchedChoice {
 impl FromStr for SchedChoice {
     type Err = String;
 
-    /// `eevdf`, `devbox` (automatic mode) or `devbox:<mode>`; `scx_devbox`
-    /// is the same as `devbox`.
+    /// `eevdf`, `uq` (automatic mode) or `uq:<mode>`; `scx_uq` is the same
+    /// as `uq`, and so are `devbox` and `scx_devbox`, its name in scdr 0.9.
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         if s == "eevdf" {
             return Ok(SchedChoice::Eevdf);
         }
         let (name, mode) = s.split_once(':').unwrap_or((s, "auto"));
-        if name != "devbox" && name != "scx_devbox" {
-            return Err(format!("unknown scheduler {name:?} (devbox, or eevdf for the kernel's own)"));
+        if !matches!(name, "uq" | "scx_uq" | "devbox" | "scx_devbox") {
+            return Err(format!("unknown scheduler {name:?} (uq, or eevdf for the kernel's own)"));
         }
-        Ok(SchedChoice::Devbox(mode.parse()?))
+        Ok(SchedChoice::Uq(mode.parse()?))
     }
 }
 
@@ -136,8 +136,8 @@ impl fmt::Display for SchedChoice {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             SchedChoice::Eevdf => f.write_str("eevdf"),
-            SchedChoice::Devbox(Mode::Auto) => f.write_str("devbox"),
-            SchedChoice::Devbox(m) => write!(f, "devbox:{m}"),
+            SchedChoice::Uq(Mode::Auto) => f.write_str("uq"),
+            SchedChoice::Uq(m) => write!(f, "uq:{m}"),
         }
     }
 }
@@ -148,12 +148,12 @@ pub struct SchedExt {
     pub default: Option<SchedChoice>,
     pub gaming: Option<SchedChoice>,
     pub power: BTreeMap<String, SchedChoice>,
-    /// Third-party choices that were mapped to scx_devbox, for the log.
+    /// Third-party choices that were mapped to scx_uq, for the log.
     pub legacy: Vec<String>,
 }
 
 impl SchedExt {
-    /// Gaming first, then the power profile, then the default (scx_devbox
+    /// Gaming first, then the power profile, then the default (scx_uq
     /// in automatic mode when nothing is set).
     pub fn choose(&self, power_profile: Option<&str>, gaming: bool) -> SchedChoice {
         let by_power = power_profile.and_then(|p| self.power.get(p));
@@ -163,7 +163,7 @@ impl SchedExt {
             .or(by_power)
             .or(self.default.as_ref())
             .copied()
-            .unwrap_or(SchedChoice::Devbox(Mode::Auto))
+            .unwrap_or(SchedChoice::Uq(Mode::Auto))
     }
 }
 

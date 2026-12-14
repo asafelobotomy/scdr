@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0 */
-/* Tunables, state, maps and helpers for devbox.bpf.c. */
-#ifndef __DEVBOX_BPF_H
-#define __DEVBOX_BPF_H
+/* Tunables, state, maps and helpers for uq.bpf.c. */
+#ifndef __UQ_BPF_H
+#define __UQ_BPF_H
 
 #define BPF_STRUCT_OPS(name, args...) \
 	SEC("struct_ops/" #name) BPF_PROG(name, ##args)
@@ -11,7 +11,6 @@
 /* DSQ ids double as indexes into vtime_now[]. */
 #define INTERACTIVE_DSQ	0
 #define BATCH_DSQ	1
-#define MAX_CPUS	512	/* power of two, used as an index mask */
 #define CPU_IDX(cpu)	((u32)(cpu) & (MAX_CPUS - 1))
 
 #define PF_KTHREAD	0x00200000
@@ -20,10 +19,10 @@
 #define NICE_0_PRIO	120
 
 /*
- * Tunables (devbox.h): these defaults are the desktop mode; the loader
+ * Tunables (uq.h): these defaults are the desktop mode; the loader
  * overwrites them from its options before load and on each mode change.
  */
-struct devbox_tune tune = {
+struct uq_tune tune = {
 	.slice_ns = 3000000ULL,
 	.slice_min_ns = 500000ULL,
 	.batch_slice_ns = 12000000ULL,
@@ -66,10 +65,10 @@ struct task_ctx {
 	u64 avg_burst;	/* EWMA of runtime between sleeps */
 	u64 burst;	/* runtime since the task last slept */
 	u64 run_at;	/* when it last started running */
-	u32 cgw;	/* cached cgroup factor, CGW_ONE = 1.0 (see devbox.cgroup.h) */
+	u32 cgw;	/* cached cgroup factor, CGW_ONE = 1.0 (see uq.cgroup.h) */
 	u32 cgw_gen;	/* cgw_gen value cgw was computed under */
 	u32 fgen;	/* hints_gen + 1 that fclass was computed under */
-	u8 fclass;	/* focus class from scdr's hints (devbox.focus.h) */
+	u8 fclass;	/* focus class from scdr's hints (uq.focus.h) */
 	u64 enq_at;	/* when it last became runnable or was queued; 0 = running */
 	bool batch;
 };
@@ -85,7 +84,7 @@ struct {
 	__uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
 	__uint(key_size, sizeof(u32));
 	__uint(value_size, sizeof(u64));
-	__uint(max_entries, DEVBOX_NR_STATS);
+	__uint(max_entries, UQ_NR_STATS);
 } stats SEC(".maps");
 
 static __always_inline void stat_inc(u32 idx)
@@ -137,10 +136,16 @@ static __always_inline bool batch_preemptible(struct task_struct *p, u32 cpu,
 	       bpf_cpumask_test_cpu(cpu, p->cpus_ptr);
 }
 
-/* Find a CPU running a batch task that @p may run on, preferring @prefer. */
+/*
+ * A CPU running a batch task that @p may run on: @prefer if it is one (its
+ * cache may still hold @p's data), else the one whose batch task has run
+ * longest. Picking the lowest-numbered CPU instead preempted the same build
+ * job over and over while the others never were.
+ */
 static s32 find_batch_cpu(struct task_struct *p, s32 prefer)
 {
-	u64 now = bpf_ktime_get_ns();
+	u64 now = bpf_ktime_get_ns(), oldest = 0;
+	s32 best = -1;
 	u32 i;
 
 	if (prefer >= 0 && prefer < MAX_CPUS &&
@@ -148,10 +153,14 @@ static s32 find_batch_cpu(struct task_struct *p, s32 prefer)
 		return prefer;
 
 	for (i = 0; i < MAX_CPUS && i < nr_cpus; i++) {
-		if (batch_preemptible(p, i, now))
-			return i;
+		u64 since = cpu_batch_since[i];
+
+		if (batch_preemptible(p, i, now) && (best < 0 || since < oldest)) {
+			best = i;
+			oldest = since;
+		}
 	}
-	return -1;
+	return best;
 }
 
 #endif

@@ -62,25 +62,26 @@ benchmark. Packaged for the AUR (`packaging/aur`).
   `scdrctl status` also shows memory and io pressure, which scdr doesn't act
   on: its levers share CPU and disk time, they don't free memory.
 - Its own scheduler, and only its own: on kernels with sched_ext, scdr runs
-  scx_devbox (`[sched_ext]`, on by default) and switches its **mode** as you
+  scx_uq (`[sched_ext]`, on by default) and switches its **mode** as you
   work: gaming while a GameMode game runs, power saving on the power-saver
   profile, throughput once every screen has been locked for 30 s, desktop
   otherwise (or a mode you pin). A mode switch is a few numbers written into
-  the running scheduler, never a reload. If you stop scx_devbox by hand, scdr
+  the running scheduler, never a reload. If you stop scx_uq by hand, scdr
   leaves it stopped until its choice changes. scdr no longer drives
   third-party schedulers through scx_loader; older `lavd`/`bpfland` choices
-  are read as the nearest devbox mode, with a warning (SCDR-028). `[eevdf]`
+  are read as the nearest scx_uQ mode, with a warning (SCDR-028). `[eevdf]`
   sets the kernel's base slice and preemption mode, per power profile, while
-  scx_devbox doesn't run.
-- [`scx_devbox/`](scx_devbox/README.md): a sched_ext scheduler of its own for
-  low-end machines doing development with LLM agent apps. It reads scdr's
+  scx_uq doesn't run.
+- [`scx_uq/`](scx_uq/README.md): scx_uQ, uQ's sched_ext scheduler (named
+  scx_devbox until 0.9), shaped for development work down to low-end
+  machines running LLM agent apps. It reads scdr's
   profiles from each task (`sched = "batch"`, `slice_us`, `nice`), so builds
   and indexers wait while the desktop and short agent tool calls go first.
   While it runs, scdr hands it the focused app and your `app.slice` as hints
-  (`/run/scdr/devbox-hints`) and its foreground and background roles step
+  (`/run/scdr/uq-hints`) and its foreground and background roles step
   aside: a focus change is one file write instead of renicing every thread
-  of two apps and two systemctl calls. They come back if devbox stops.
-  Packaged separately as `scx-devbox` by the same PKGBUILD, which scdr
+  of two apps and two systemctl calls. They come back if scx_uQ stops.
+  Packaged separately as `scx-uq` by the same PKGBUILD, which scdr
   depends on; scdr starts and stops its unit.
 - Splits agent tools out of their app (`[split]`, on for Claude Desktop):
   Claude Desktop runs Claude Code sessions, their shells, tests and
@@ -92,7 +93,7 @@ benchmark. Packaged for the AUR (`packaging/aur`).
   for all of them together: `MemoryHigh=50%`, so a runaway build is
   reclaimed and slowed before the app's window is swapped out, and
   `IOWeight=50`, so the window's reads go ahead of a build's writes.
-  scx_devbox's focus then covers only the app's window; the tools are
+  scx_uq's focus then covers only the app's window; the tools are
   neither boosted nor held back as a background app.
 - Restores everything on `systemctl stop scdrd`: threads, unit weights,
   autogroup and iocost. systemd keeps an empty runtime drop-in
@@ -136,7 +137,7 @@ for your password and remembers it for a few minutes.
 Its settings (the gear in the popup, or right-click → *Configure SCDR…*) have
 five pages:
 
-- **Schedulers**: turn scx_devbox on or off, pin its mode (default, while
+- **Schedulers**: turn scx_uq on or off, pin its mode (default, while
   gaming and per power profile; Automatic unless you do), set EEVDF's
   preemption and base slice, and try any mode right away without saving it.
 - **Pressure & I/O**: background-role thresholds and hold time, iocost, autogroup.
@@ -166,7 +167,7 @@ It also adds a **bar widget** (`uq/widgets/scdr/`, shown while scdrd runs): a sm
 with a sparkline of CPU pressure, or two bars while paused. Clicking it opens a popup with the
 state, the active scheduler and power profile, a Pause/Resume button, the per-role switches, what
 is boosted now, and the Plasma widget's live graphs (the focused app's wait to run, tasks
-scheduled per second, pressure and the CPU frequency target; the first two need scx_devbox). The
+scheduled per second, pressure and the CPU frequency target; the first two need scx_uq). The
 widget keeps three minutes of history while the popup is closed; on uQ with `ctx.view` it stops
 sampling while the bar is hidden and picks up again when it shows. Its D-Bus calls end after 2 s, so
 while polkit waits for the password the popup says so and follows the change through `State`.

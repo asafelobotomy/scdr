@@ -86,11 +86,11 @@ async fn main() -> anyhow::Result<()> {
     service.ledger_path = std::env::var_os("RUNTIME_DIRECTORY")
         .map(|d| std::path::PathBuf::from(d).join("ledger.json"))
         .filter(|_| !args.once);
-    // Focus hints for scx_devbox go next to it (see service::devbox).
+    // Focus hints for scx_uq go next to it (see service::uq).
     service.hints_path = service
         .ledger_path
         .as_ref()
-        .map(|p| p.with_file_name(scdr::service::DEVBOX_HINTS_FILE));
+        .map(|p| p.with_file_name(scdr::service::UQ_HINTS_FILE));
 
     if args.once {
         service.startup();
@@ -322,10 +322,10 @@ async fn policy_step(policy: &mut Policy, bus: Option<&zbus::Connection>, servic
     let outcome = policy.sync(bus, &sched_ext, &eevdf, &ctx).await;
     let mut report = outcome.report;
     let mut svc = service.lock().unwrap();
-    svc.set_devbox_mode(outcome.mode);
-    svc.sync_devbox();
-    if svc.devbox_hints() {
-        report.push("devbox: focus hints on; foreground and background roles run in the scheduler".into());
+    svc.set_uq_mode(outcome.mode);
+    svc.sync_uq();
+    if svc.uq_hints() {
+        report.push("uq: focus hints on; foreground and background roles run in the scheduler".into());
     }
     svc.policy_report = report;
 }

@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: GPL-2.0 */
 /*
- * CPU frequency targets for devbox.bpf.c (cpufreq through schedutil).
+ * CPU frequency targets for uq.bpf.c (cpufreq through schedutil).
  *
  * The kernel starts every CPU's sched_ext performance target at the
  * maximum (SCX_CPUPERF_ONE) and only lowers it when the scheduler asks. So
  * under the schedutil governor, a scheduler that never calls
  * scx_bpf_cpuperf_set() keeps every busy CPU at top speed: heat, thermal
- * throttling and battery drain on exactly the low-end laptops devbox is
+ * throttling and battery drain on exactly the low-end laptops uq is
  * for. Drivers that pick frequencies themselves (intel_pstate in active
  * mode, amd-pstate in active/guided mode) ignore the target.
  *
@@ -19,8 +19,8 @@
  * perf_floor_hinted. A new
  * target is only sent when it moves by more than PERF_STEP.
  */
-#ifndef __DEVBOX_PERF_H
-#define __DEVBOX_PERF_H
+#ifndef __UQ_PERF_H
+#define __UQ_PERF_H
 
 #define PERF_WINDOW_NS	10000000ULL	/* 10 ms */
 #define PERF_STEP	32		/* of SCX_CPUPERF_ONE: ~3% */

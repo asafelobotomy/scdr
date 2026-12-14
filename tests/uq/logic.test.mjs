@@ -107,11 +107,11 @@ test("settings_fixture", () => {
   assert.deepEqual(s.modes.map((m) => m.name), ["auto", "desktop", "gaming", "throughput", "powersave", "lowlatency"]);
   assert.equal(s.modes[2].label, "Gaming");
   assert.match(s.modes[0].description, /^scdr picks/);
-  assert.deepEqual([s.devbox.installed, s.devbox.supported], [true, true]);
+  assert.deepEqual([s.uq.installed, s.uq.supported], [true, true]);
   assert.equal(s.schedExt, true);
   assert.deepEqual(s.powerProfiles, ["power-saver", "balanced", "performance"]);
   assert.equal(s.trial, null);
-  assert.equal(s.currentScheduler, "scx_devbox");
+  assert.equal(s.currentScheduler, "scx_uQ");
   assert.equal(s.currentMode, "Gaming");
   assert.ok(L.parseSettings("[]").error);
   assert.ok(L.parseSettings("nope").error);
@@ -125,7 +125,7 @@ test("settings_scheduler_cases", () => {
   // Odd or unknown modes are skipped; no scheduler block means not installed.
   const odd = plain(L.parseSettings(doc({}, { scheduler: { installed: true, modes: [{ name: "turbo" }, 7, { name: "gaming", description: 1 }] } })));
   assert.deepEqual(odd.modes, [{ name: "gaming", label: "Gaming", description: "" }]);
-  assert.deepEqual(plain(L.parseSettings(doc({})).devbox), { installed: false, supported: false, description: "" });
+  assert.deepEqual(plain(L.parseSettings(doc({})).uq), { installed: false, supported: false, description: "" });
   assert.equal(L.parseSettings(doc({}, { current_mode: "turbo" })).currentMode, "");
   // Without a power profile list, the usual three.
   assert.deepEqual(plain(L.parseSettings(doc({}, { power_profiles: undefined })).powerProfiles), ["power-saver", "balanced", "performance"]);
@@ -136,11 +136,11 @@ test("trial_parsing", () => {
   assert.equal(L.parseSettings(doc(null)).trial, null);
   assert.equal(L.parseSettings(doc({ was: "eevdf" })).trial, null);
   assert.equal(L.parseSettings(doc("x")).trial, null);
-  const t = plain(L.parseSettings(doc({ trying: "scx_devbox:auto", was: "eevdf" })).trial);
-  assert.deepEqual(t, { trying: "scx_devbox, Automatic", was: "Kernel default" });
-  assert.equal(W.trialText(t), "Trying scx_devbox, Automatic (was Kernel default). It isn't saved; stop the trial to go back.");
-  const m = plain(L.parseSettings(doc({ trying: "devbox:gaming", was: "devbox" })).trial);
-  assert.deepEqual(m, { trying: "scx_devbox, Gaming", was: "scx_devbox, Automatic" });
+  const t = plain(L.parseSettings(doc({ trying: "scx_uq:auto", was: "eevdf" })).trial);
+  assert.deepEqual(t, { trying: "scx_uQ, Automatic", was: "Kernel default" });
+  assert.equal(W.trialText(t), "Trying scx_uQ, Automatic (was Kernel default). It isn't saved; stop the trial to go back.");
+  const m = plain(L.parseSettings(doc({ trying: "uq:gaming", was: "uq" })).trial);
+  assert.deepEqual(m, { trying: "scx_uQ, Gaming", was: "scx_uQ, Automatic" });
   assert.equal(W.trialText(null), "");
 });
 
@@ -205,7 +205,7 @@ test("apply_edit_round_trip_and_size_limit", () => {
   assert.equal(r.index, 4);
   const doc = JSON.parse(r.doc);
   assert.equal(doc.rule.length, 5);
-  assert.equal(doc.sched_ext.power.performance, "devbox:throughput");
+  assert.equal(doc.sched_ext.power.performance, "uq:throughput");
   assert.equal(JSON.parse(text).layer.rule.length, 4);
   assert.equal(plain(L.applyEdit(text, (layer) => S.setSlot(layer, "default", "bad one"))).code, "BadScheduler");
   // The edit also gets the whole answer, for the files below the layer.
@@ -296,8 +296,8 @@ test("rejects_hostile_args", () => {
     assert.equal(new RegExp(L.PROFILE).test(h), false);
   }
   for (const ok of ["firefox", "steam*", "Code - OSS", "my_app.v2", "a@b+c"]) assert.equal(L.checkRuleName(ok), "", ok);
-  for (const ok of ["eevdf", "devbox", "devbox:gaming", "devbox:lowlatency"]) assert.equal(new RegExp(L.CHOICE).test(ok), true, ok);
-  for (const bad of ["x:turbo", "a:b:c", "eevdf:auto2", "bpfland", "lavd:gaming", "devbox:auto", "devbox:turbo"]) {
+  for (const ok of ["eevdf", "uq", "uq:gaming", "uq:lowlatency"]) assert.equal(new RegExp(L.CHOICE).test(ok), true, ok);
+  for (const bad of ["x:turbo", "a:b:c", "eevdf:auto2", "bpfland", "lavd:gaming", "uq:auto", "uq:turbo"]) {
     assert.equal(new RegExp(L.CHOICE).test(bad), false, bad);
   }
 });
@@ -401,4 +401,10 @@ test("daemonWhy explains why scdrd isn't running in plain words", () => {
   assert.match(out("LoadState=loaded\nActiveState=inactive\nUnitFileState=disabled\n"), /turned off/);
   assert.equal(L.daemonWhy({ error: "x" }), "");
   assert.equal(L.daemonWhy(null), "");
+});
+
+test("the_old_devbox_name_reads_as_uq", () => {
+  assert.equal(L.normChoice("devbox:gaming"), "uq:gaming");
+  assert.equal(L.normChoice("scx_devbox"), "uq");
+  assert.equal(L.choiceLabel("devbox:powersave"), "scx_uQ, Power saving");
 });

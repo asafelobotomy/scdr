@@ -177,10 +177,10 @@ fn scheduler_policy_and_pressure() {
         r#"
         [sched_ext]
         enable = true
-        default = "devbox"
-        gaming = "devbox:gaming"
+        default = "uq"
+        gaming = "uq:gaming"
         [sched_ext.power]
-        power-saver = "scx_devbox:powersave"
+        power-saver = "scx_uq:powersave"
         performance = "eevdf"
         [eevdf]
         preempt = "full"
@@ -194,15 +194,15 @@ fn scheduler_policy_and_pressure() {
     )])
     .unwrap();
     let s = &c.sched_ext;
-    assert_eq!(s.choose(Some("balanced"), false), SchedChoice::Devbox(Mode::Auto));
+    assert_eq!(s.choose(Some("balanced"), false), SchedChoice::Uq(Mode::Auto));
     assert_eq!(s.choose(Some("performance"), false), SchedChoice::Eevdf);
-    assert_eq!(s.choose(Some("power-saver"), true), SchedChoice::Devbox(Mode::Gaming), "gaming wins");
-    assert_eq!(s.choose(Some("power-saver"), false), SchedChoice::Devbox(Mode::Powersave));
-    assert_eq!(SchedChoice::Devbox(Mode::Powersave).to_string(), "devbox:powersave");
-    assert_eq!(SchedChoice::Devbox(Mode::Auto).to_string(), "devbox");
+    assert_eq!(s.choose(Some("power-saver"), true), SchedChoice::Uq(Mode::Gaming), "gaming wins");
+    assert_eq!(s.choose(Some("power-saver"), false), SchedChoice::Uq(Mode::Powersave));
+    assert_eq!(SchedChoice::Uq(Mode::Powersave).to_string(), "uq:powersave");
+    assert_eq!(SchedChoice::Uq(Mode::Auto).to_string(), "uq");
     assert!(s.legacy.is_empty());
-    // Nothing set: scx_devbox in its automatic mode.
-    assert_eq!(super::SchedExt::default().choose(None, false), SchedChoice::Devbox(Mode::Auto));
+    // Nothing set: scx_uq in its automatic mode.
+    assert_eq!(super::SchedExt::default().choose(None, false), SchedChoice::Uq(Mode::Auto));
 
     let ps = c.eevdf.for_power(Some("power-saver"));
     assert_eq!((ps.preempt.as_deref(), ps.base_slice_us), (Some("lazy"), Some(4000)));
@@ -211,7 +211,7 @@ fn scheduler_policy_and_pressure() {
 
     for bad in [
         "[sched_ext]\ndefault = \"lavd:turbo\"\n",
-        "[sched_ext]\ndefault = \"devbox:turbo\"\n",
+        "[sched_ext]\ndefault = \"uq:turbo\"\n",
         "[sched_ext]\ndefault = \"eevdf:gaming\"\n",
         "[eevdf]\npreempt = \"always\"\n",
         "[pressure]\nhigh = 4.0\n",
@@ -222,7 +222,15 @@ fn scheduler_policy_and_pressure() {
 }
 
 #[test]
-fn third_party_schedulers_become_devbox_modes() {
+fn the_old_devbox_name_is_scx_uq() {
+    use super::policy::{Mode, SchedChoice};
+    assert_eq!("devbox:gaming".parse::<SchedChoice>(), Ok(SchedChoice::Uq(Mode::Gaming)));
+    assert_eq!("scx_devbox".parse::<SchedChoice>(), Ok(SchedChoice::Uq(Mode::Auto)));
+    assert_eq!(SchedChoice::Uq(Mode::Gaming).to_string(), "uq:gaming");
+}
+
+#[test]
+fn third_party_schedulers_become_uq_modes() {
     use super::policy::{Mode, SchedChoice};
     // What Bindle's old scdr-sched-ext module wrote.
     let c = cfg(&[(
@@ -231,15 +239,15 @@ fn third_party_schedulers_become_devbox_modes() {
     )])
     .unwrap();
     let s = &c.sched_ext;
-    assert_eq!(s.gaming, Some(SchedChoice::Devbox(Mode::Gaming)));
-    assert_eq!(s.power["performance"], SchedChoice::Devbox(Mode::Auto));
-    assert_eq!(s.power["power-saver"], SchedChoice::Devbox(Mode::Powersave));
-    assert_eq!(s.power["balanced"], SchedChoice::Devbox(Mode::Throughput));
+    assert_eq!(s.gaming, Some(SchedChoice::Uq(Mode::Gaming)));
+    assert_eq!(s.power["performance"], SchedChoice::Uq(Mode::Auto));
+    assert_eq!(s.power["power-saver"], SchedChoice::Uq(Mode::Powersave));
+    assert_eq!(s.power["balanced"], SchedChoice::Uq(Mode::Throughput));
     assert_eq!(s.legacy.len(), 4, "{:?}", s.legacy);
     assert!(s.legacy[0].contains("no longer runs"), "{:?}", s.legacy);
     // The strict parse (D-Bus, the pages) takes only scdr's own names.
     assert!("lavd:gaming".parse::<SchedChoice>().is_err());
-    assert_eq!("devbox:lowlatency".parse::<SchedChoice>(), Ok(SchedChoice::Devbox(Mode::Lowlatency)));
+    assert_eq!("uq:lowlatency".parse::<SchedChoice>(), Ok(SchedChoice::Uq(Mode::Lowlatency)));
 }
 
 #[test]

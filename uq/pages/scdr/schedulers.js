@@ -1,6 +1,6 @@
 .pragma library
 .import "logic.js" as Logic
-// The scheduler parts of scdr's settings layer: whether scdr runs its own scheduler (scx_devbox)
+// The scheduler parts of scdr's settings layer: whether scdr runs its own scheduler (scx_uQ)
 // and in which mode, by default, while a game runs and per power profile ([sched_ext]), the
 // kernel scheduler's own knobs ([eevdf]), and a trial run. Same values as the Plasma widget's
 // Schedulers page. No Qt calls; Node tests it.
@@ -31,16 +31,16 @@ function slotPath(slot) {
     return goodKey(slot) && slot !== "enable" ? ["sched_ext", "power", slot] : null;
 }
 
-// The choice a slot has in the layer ("devbox:gaming", "eevdf"), or null when it isn't set.
+// The choice a slot has in the layer ("uq:gaming", "eevdf"), or null when it isn't set.
 function slotCurrent(settings, slot) {
     var path = slotPath(slot);
     var v = path ? Logic.normChoice(Logic.lookup(settings.layer, path)) : "";
     return v === "" ? null : v;
 }
 
-// "devbox" for automatic, "devbox:<mode>" otherwise.
+// "uq" for automatic, "uq:<mode>" otherwise.
 function modeValue(mode) {
-    return mode === "auto" ? "devbox" : "devbox:" + mode;
+    return mode === "auto" ? "uq" : "uq:" + mode;
 }
 
 // The choices for a slot: not set (with what applies then), each mode, the kernel's own, and the
@@ -51,7 +51,7 @@ function slotChoices(settings, slot) {
         return [];
     var fallback = Logic.normChoice(Logic.lookup(settings.base, path));
     var unset = fallback !== "" ? "Not set (" + Logic.choiceLabel(fallback) + ")"
-        : (slot === "default" ? "Not set (scx_devbox, Automatic)" : "Same as default");
+        : (slot === "default" ? "Not set (scx_uQ, Automatic)" : "Same as default");
     var out = [{ text: unset, value: null }];
     MODES.forEach(function (m) {
         var v = modeValue(m);
@@ -64,7 +64,7 @@ function slotChoices(settings, slot) {
     return out;
 }
 
-// Sets a slot; scx_devbox in any mode also turns scdr's scheduler on, so picking one makes it run.
+// Sets a slot; scx_uQ in any mode also turns scdr's scheduler on, so picking one makes it run.
 function setSlot(layer, slot, choice) {
     var path = slotPath(slot);
     if (!path)
@@ -122,7 +122,7 @@ function setSlice(layer, power, value) {
 
 // ---- Trying a mode ----------------------------------------------------------------------
 
-// The argument for TryScheduler ("devbox:gaming", "devbox", "eevdf"), or "" if the mode is odd.
+// The argument for TryScheduler ("uq:gaming", "uq", "eevdf"), or "" if the mode is odd.
 function tryArg(mode) {
     if (mode === "eevdf")
         return "eevdf";

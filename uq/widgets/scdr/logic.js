@@ -4,10 +4,10 @@
 // (tests/uq/widget.test.mjs).
 
 var HISTORY_LENGTH = 180;
-// scx_devbox's per-second samples, and the pressure recorded alongside them.
-var DEVBOX_KEYS = ["wait_max", "wait_avg", "interactive", "batch", "damped", "preempt", "perf"];
-var KEYS = DEVBOX_KEYS.concat(["cpu", "memory", "io"]);
-// Without a devbox sample for this long, the clock records pressure instead.
+// scx_uq's per-second samples, and the pressure recorded alongside them.
+var UQ_KEYS = ["wait_max", "wait_avg", "interactive", "batch", "damped", "preempt", "perf"];
+var KEYS = UQ_KEYS.concat(["cpu", "memory", "io"]);
+// Without a uq sample for this long, the clock records pressure instead.
 var SAMPLE_GAP_MS = 3000;
 var FRAME_MS = 1000 / 60;
 var MAX_ROWS = 500;
@@ -79,18 +79,18 @@ function parseState(text) {
         agents: typeof v.agents === "number" ? v.agents : 0,
         boosted: boosted,
         // scdrd before the Samples property sent the samples here.
-        devbox: devboxSamples(v.devbox)
+        uq: uqSamples(v.uq)
     };
 }
 
-function devboxSamples(list) {
+function uqSamples(list) {
     return (Array.isArray(list) ? list : []).filter(function (x) {
         return isObject(x) && typeof x.seq === "number";
     }).slice(-MAX_ROWS);
 }
 
 // `text` is the Samples property (WidgetSamples in scdr's service/control.rs): the pressure
-// numbers and scx_devbox's latest samples, which State no longer signals. Null if unreadable.
+// numbers and scx_uq's latest samples, which State no longer signals. Null if unreadable.
 function parseSamples(text) {
     var v;
     try {
@@ -104,7 +104,7 @@ function parseSamples(text) {
         cpuPressure: optNum(v.cpu_pressure),
         memoryPressure: optNum(v.memory_pressure),
         ioPressure: optNum(v.io_pressure),
-        devbox: devboxSamples(v.devbox)
+        uq: uqSamples(v.uq)
     };
 }
 
@@ -116,14 +116,14 @@ function withSamples(state, samples) {
     s.cpuPressure = samples.cpuPressure;
     s.memoryPressure = samples.memoryPressure;
     s.ioPressure = samples.ioPressure;
-    s.devbox = samples.devbox;
+    s.uq = samples.uq;
     return s;
 }
 
 var MODE_LABELS = { desktop: "Desktop", gaming: "Gaming", throughput: "Throughput",
                     powersave: "Power saving", lowlatency: "Low latency" };
 
-// The running scheduler from scdr's status lines ("sched_ext: devbox (by scdr)", "devbox mode:
+// The running scheduler from scdr's status lines ("sched_ext: scx_uq (by scdr)", "scx_uq mode:
 // gaming (a game runs)", "sched_ext: lavd_1.1 (started outside scdr; left alone)", "eevdf: …"):
 // {name, note}.
 function schedulerInfo(lines) {
@@ -132,7 +132,7 @@ function schedulerInfo(lines) {
     var mode = null;
     for (var i = 0; i < list.length; i++) {
         var line = String(list[i]);
-        var mm = line.match(/^devbox mode: ([a-z]+)(?: \(([^)]*)\))?/);
+        var mm = line.match(/^scx_uq mode: ([a-z]+)(?: \(([^)]*)\))?/);
         if (mm) {
             mode = { label: MODE_LABELS[mm[1]] || clip(mm[1], 20), why: mm[2] ? clip(mm[2], 60) : "" };
             continue;
@@ -147,11 +147,11 @@ function schedulerInfo(lines) {
         var paren = rest.match(/\(([^)]*)\)\s*$/);
         var note = paren ? clip(paren[1], 120) : "";
         found = name === "eevdf" ? { name: KERNEL_DEFAULT, note: note }
-            : { name: clip(name === "devbox" ? "scx_devbox" : name, 60), note: note };
+            : { name: clip(name === "uq" ? "scx_uQ" : name, 60), note: note };
     }
     var out = found || { name: KERNEL_DEFAULT, note: "" };
-    if (mode && out.name === "scx_devbox") {
-        out.name = "scx_devbox · " + mode.label;
+    if (mode && out.name === "scx_uQ") {
+        out.name = "scx_uQ · " + mode.label;
         out.note = mode.why === "chosen" ? "mode chosen in settings" : (mode.why !== "" ? "automatic: " + mode.why : out.note);
     }
     return out;
@@ -231,7 +231,7 @@ function settled(pending, state) {
 // ---- History ---------------------------------------------------------------------------------
 
 function newHistory(length) {
-    var h = { length: length || HISTORY_LENGTH, lastSeq: 0, lastSampleAt: 0, devbox: false, data: {} };
+    var h = { length: length || HISTORY_LENGTH, lastSeq: 0, lastSampleAt: 0, uq: false, data: {} };
     KEYS.forEach(function (k) {
         var a = [];
         for (var i = 0; i < h.length; i++)
@@ -254,11 +254,11 @@ function pushPressure(h, state) {
     push(h, "io", state.ioPressure);
 }
 
-// Each State update carries scdrd's last few scx_devbox samples (one a second; those already
+// Each State update carries scdrd's last few scx_uq samples (one a second; those already
 // recorded are skipped by sequence number) and the current pressure. Returns how many samples
 // were added.
 function record(h, state, now) {
-    var samples = state && Array.isArray(state.devbox) ? state.devbox : [];
+    var samples = state && Array.isArray(state.uq) ? state.uq : [];
     // The loader restarted: its sequence starts again.
     if (samples.length && samples[samples.length - 1].seq < h.lastSeq)
         h.lastSeq = 0;
@@ -276,7 +276,7 @@ function record(h, state, now) {
         pushPressure(h, state);
     });
     if (fresh.length) {
-        h.devbox = true;
+        h.uq = true;
         h.lastSampleAt = now;
     }
     return fresh.length;
@@ -291,12 +291,12 @@ function skip(h, ms) {
     return n;
 }
 
-// The one-second clock: without devbox samples State only changes when a value does, so record
-// pressure here and keep devbox's graphs moving with zeros. Returns whether it recorded.
+// The one-second clock: without uq samples State only changes when a value does, so record
+// pressure here and keep uq's graphs moving with zeros. Returns whether it recorded.
 function tick(h, state, now) {
     if (!state || now - h.lastSampleAt < SAMPLE_GAP_MS)
         return false;
-    DEVBOX_KEYS.forEach(function (k) { push(h, k, 0); });
+    UQ_KEYS.forEach(function (k) { push(h, k, 0); });
     pushPressure(h, state);
     return true;
 }

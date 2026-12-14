@@ -97,7 +97,7 @@ async fn answers_while_waiting_on_a_slow_peer() {
     .unwrap();
     std::fs::write(
         dir.join("etc/scdr.toml"),
-        "[sched_ext]\nenable = true\ndefault = \"devbox\"\n",
+        "[sched_ext]\nenable = true\ndefault = \"uq\"\n",
     )
     .unwrap();
     std::fs::copy(

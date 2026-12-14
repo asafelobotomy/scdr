@@ -1,4 +1,4 @@
-//! scx_devbox's automatic mode: which of its modes fits what the machine is
+//! scx_uq's automatic mode: which of its modes fits what the machine is
 //! doing now. A mode is a set of tunables the running scheduler takes at
 //! once (scdr writes `mode <name>` to the hints file), so switching costs
 //! nothing like a scheduler switch: no reload, no trip through the kernel's

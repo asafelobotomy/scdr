@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0 */
 /*
- * scdr's modes for scx_devbox. A mode is a set of tunables (devbox.h) the
+ * scdr's modes for scx_uq. A mode is a set of tunables (uq.h) the
  * loader writes into the running scheduler, so switching costs nothing:
  * no reload, no trip through the kernel's bypass mode, and every task keeps
  * the burst history and vruntime the scheduler learnt.
@@ -24,10 +24,10 @@
  *   lowlatency  a third of the slice, quickest preemption, more sleep
  *               credit: for audio work, at some cost in throughput.
  */
-#ifndef __DEVBOX_MODES_H
-#define __DEVBOX_MODES_H
+#ifndef __UQ_MODES_H
+#define __UQ_MODES_H
 
-static const char *const mode_names[DEVBOX_NR_MODES] = {
+static const char *const mode_names[UQ_NR_MODES] = {
 	[MODE_DESKTOP] = "desktop",
 	[MODE_GAMING] = "gaming",
 	[MODE_THROUGHPUT] = "throughput",
@@ -38,16 +38,16 @@ static const char *const mode_names[DEVBOX_NR_MODES] = {
 /* The mode called @name, or -1. */
 static int mode_by_name(const char *name)
 {
-	for (int i = 0; i < DEVBOX_NR_MODES; i++)
+	for (int i = 0; i < UQ_NR_MODES; i++)
 		if (!strcmp(name, mode_names[i]))
 			return i;
 	return -1;
 }
 
 /* @base (the options) adjusted for @mode. */
-static struct devbox_tune mode_tune(const struct devbox_tune *base, int mode)
+static struct uq_tune mode_tune(const struct uq_tune *base, int mode)
 {
-	struct devbox_tune t = *base;
+	struct uq_tune t = *base;
 
 	switch (mode) {
 	case MODE_GAMING:

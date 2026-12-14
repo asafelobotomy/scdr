@@ -109,13 +109,13 @@ Item {
             power_profile: "performance",
             cpu_pressure: 12.5,
             pressure_active: false,
-            scheduler: ["sched_ext: devbox (started outside scdr; left alone)", "eevdf: base_slice=1600us preempt=full"],
+            scheduler: ["sched_ext: scx_uq (started outside scdr; left alone)", "eevdf: base_slice=1600us preempt=full"],
             roles: [["game", "game", true], ["audio", "audio-client", true], ["foreground", "foreground", true], ["background", "background", false]],
             agents: 1,
             boosted: [{ pid: 10, name: "firefox", profile: "foreground", role: "foreground", why: "focused", app: "firefox" }],
             memory_pressure: 0.5,
             io_pressure: 2.0,
-            devbox: [
+            uq: [
                 { seq: 1, time: 1, interactive: 90, batch: 3, focus: 2, damped: 1, preempt: 4, rescue: 0, perf_pct: 66, wait_max_ms: 1.5, wait_avg_ms: 0.03 },
                 { seq: 2, time: 2, interactive: 80, batch: 2, focus: 1, damped: 0, preempt: 2, rescue: 0, perf_pct: 70, wait_max_ms: 2.5, wait_avg_ms: 0.04 }
             ]
@@ -178,7 +178,7 @@ Item {
 
         function test_reads_state_and_history() {
             var w = loader.item;
-            compare(w.scheduler.name, "scx_devbox");
+            compare(w.scheduler.name, "scx_uQ");
             compare(w.hist.lastSeq, 2);
             compare(w.hist.data.wait_max[w.hist.length - 1], 2.5);
             compare(w.hist.data.cpu[w.hist.length - 1], 12.5);
@@ -186,23 +186,23 @@ Item {
             var rev = w.revision;
             fake.emit(root.stateDoc());
             compare(w.revision, rev);
-            fake.emit(root.stateDoc({ devbox: [{ seq: 3, interactive: 5, perf_pct: 50, wait_max_ms: 0.2, wait_avg_ms: 0.01 }] }));
+            fake.emit(root.stateDoc({ uq: [{ seq: 3, interactive: 5, perf_pct: 50, wait_max_ms: 0.2, wait_avg_ms: 0.01 }] }));
             compare(w.revision, rev + 1);
             compare(w.hist.data.interactive[w.hist.length - 1], 5);
             compare(w.hist.data.interactive.length, w.hist.length);
         }
 
         function samplesDoc(over) {
-            return JSON.stringify(Object.assign({ cpu_pressure: 40, memory_pressure: 1, io_pressure: 0, devbox: [] }, over || {}));
+            return JSON.stringify(Object.assign({ cpu_pressure: 40, memory_pressure: 1, io_pressure: 0, uq: [] }, over || {}));
         }
 
         // scdrd with Samples: State has no samples and isn't re-sent for pressure alone.
         function test_follows_samples() {
             var w = loader.item;
             var rev = w.revision;
-            fake.emit(root.stateDoc({ devbox: undefined }));
+            fake.emit(root.stateDoc({ uq: undefined }));
             compare(w.revision, rev);
-            fake.emitSamples(samplesDoc({ devbox: [{ seq: 3, interactive: 7, perf_pct: 50, wait_max_ms: 0.2, wait_avg_ms: 0.01 }] }));
+            fake.emitSamples(samplesDoc({ uq: [{ seq: 3, interactive: 7, perf_pct: 50, wait_max_ms: 0.2, wait_avg_ms: 0.01 }] }));
             compare(w.revision, rev + 1);
             compare(w.scdr.cpuPressure, 40);
             compare(w.scdr.managed, 29, "the rest of State stays");
@@ -248,7 +248,7 @@ Item {
 
         function test_popup_shows_state() {
             var p = openPopup();
-            compare(walk(p, "scheduler").text, "scx_devbox");
+            compare(walk(p, "scheduler").text, "scx_uQ");
             verify(walk(p, "wait-graph").visible);
             verify(walk(p, "pressure-graph").visible);
             compare(walk(p, "pause").text, "Pause");
@@ -285,7 +285,7 @@ Item {
             w.togglePause();
             tryVerify(function () { return w.pending !== null; });
             verify(!walk(openPopup(), "pause").enabled);
-            fake.emit(root.stateDoc({ paused: true, devbox: [] }));
+            fake.emit(root.stateDoc({ paused: true, uq: [] }));
             compare(w.pending, null);
             verify(w.paused);
             compare(walk(popupLoader.item, "pause").text, "Resume");

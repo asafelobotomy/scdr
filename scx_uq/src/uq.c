@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0
-/* Userspace loader for scx_devbox. */
+/* Userspace loader for scx_uq. */
 #include <errno.h>
 #include <getopt.h>
 #include <signal.h>
@@ -19,12 +19,14 @@ typedef __s32 s32;
 typedef __u64 u64;
 typedef __s64 s64;
 #include <bpf/libbpf.h>
-#include "devbox.h"
-#include "devbox.bpf.skel.h"
+#include "uq.h"
+#include "uq.bpf.skel.h"
 
 /* The options: the desktop mode, which scdr's modes scale (modes.h). */
-static struct devbox_tune base_tune;
+static struct uq_tune base_tune;
 static bool verbose;
+/* Load the sched_switch program (uq.bpf.c); cleared if the kernel refuses it. */
+static bool rt_reenq = true;
 
 #include "modes.h"
 #include "hints.h"
@@ -41,8 +43,9 @@ static void usage(const char *prog)
 	fprintf(stderr,
 "Usage: %s [options]\n"
 "\n"
-"sched_ext scheduler for low-end machines running LLM agent apps and builds.\n"
-"Honours scdr's per-process nice, sched policy and slice_us as hints.\n"
+"scx_uQ: uQ's sched_ext scheduler. The focused app and short tasks go first,\n"
+"builds and indexers wait. Honours scdr's nice, sched policy, slice_us, focus\n"
+"hints and mode (/run/scdr/uq-hints).\n"
 "\n"
 "  -s, --slice-us N          interactive slice (default 3000)\n"
 "  -m, --slice-min-us N      interactive slice floor under load (default 500)\n"
@@ -105,9 +108,9 @@ static bool read_scx(const char *name, char *buf, size_t len)
 }
 
 /*
- * Another scheduler may hold sched_ext for a moment: scx_loader starts its
- * default at boot and scdr stops it a few seconds later, and scdr puts it
- * back while it restarts. Wait for it to go rather than fail straight away.
+ * Another scheduler may hold sched_ext for a moment: scx_uq under its old
+ * name (scx_devbox) while an upgrade replaces it, or one being stopped. Wait
+ * for it to go rather than fail straight away.
  */
 #define BUSY_WAIT_SECS 30
 
@@ -127,7 +130,7 @@ static void check_sched_ext_state(void)
 				"waiting up to %ds for it to stop\n", ops, BUSY_WAIT_SECS);
 		}
 		if (i >= BUSY_WAIT_SECS || stop) {
-			fprintf(stderr, "%s is still running; stop it first (scxctl stop)\n", ops);
+			fprintf(stderr, "%s is still running; stop it first\n", ops);
 			exit(1);
 		}
 		sleep(1);
@@ -170,42 +173,55 @@ static long long read_hotplug_seq(void)
 }
 
 /* Loads and attaches the scheduler, then waits until it stops. */
-static enum run_result run(const struct scx_devbox__rodata *cfg, int ncpu,
+static enum run_result run(const struct scx_uq__rodata *cfg, int ncpu,
 			   unsigned int stats_secs)
 {
-	unsigned long long prev[DEVBOX_NR_STATS] = { 0 };
+	unsigned long long prev[UQ_NR_STATS] = { 0 };
 	unsigned int ticks = 0;
-	struct scx_devbox *skel;
+	struct scx_uq *skel;
 	struct timespec last, now;
 	int hints_fd;
-	struct bpf_link *link;
+	struct bpf_link *link, *rt_link = NULL;
 	enum run_result ret = RUN_STOPPED;
 	s32 kind;
 
-	skel = scx_devbox__open();
+	skel = scx_uq__open();
 	if (!skel) {
 		fprintf(stderr, "failed to open BPF skeleton\n");
 		return RUN_FAILED;
 	}
+	bpf_program__set_autoload(skel->progs.uq_rt_switch, rt_reenq);
 	*skel->rodata = *cfg;
 	skel->rodata->nr_cpus = ncpu;
 	skel->data->tune = base_tune;
 	/* Lets the kernel refuse us if a CPU came or went while loading. */
-	skel->struct_ops.devbox_ops->hotplug_seq = read_hotplug_seq();
+	skel->struct_ops.uq_ops->hotplug_seq = read_hotplug_seq();
 
-	if (scx_devbox__load(skel)) {
+	if (scx_uq__load(skel)) {
+		scx_uq__destroy(skel);
+		if (rt_reenq) {
+			/* An older kernel may refuse the sched_switch helper: run without it. */
+			fprintf(stderr, "loading without the real-time hand-back (run with -v for why)\n");
+			rt_reenq = false;
+			return run(cfg, ncpu, stats_secs);
+		}
 		fprintf(stderr, "failed to load BPF programs (run with -v)\n");
-		scx_devbox__destroy(skel);
 		return RUN_FAILED;
 	}
-	link = bpf_map__attach_struct_ops(skel->maps.devbox_ops);
+	link = bpf_map__attach_struct_ops(skel->maps.uq_ops);
 	if (!link) {
 		fprintf(stderr, "failed to attach scheduler: %s\n", strerror(errno));
-		scx_devbox__destroy(skel);
+		scx_uq__destroy(skel);
 		return errno == EBUSY ? RUN_RESTART : RUN_FAILED;
 	}
 
-	printf("scx_devbox running on %d CPUs (slice %llu us, batch %llu us, "
+	if (rt_reenq) {
+		rt_link = bpf_program__attach(skel->progs.uq_rt_switch);
+		if (!rt_link)
+			fprintf(stderr, "real-time hand-back not attached: %s\n", strerror(errno));
+	}
+
+	printf("scx_uq running on %d CPUs (slice %llu us, batch %llu us, "
 	       "batch threshold %llu us)\n", ncpu,
 	       (unsigned long long)base_tune.slice_ns / 1000,
 	       (unsigned long long)base_tune.batch_slice_ns / 1000,
@@ -249,6 +265,7 @@ static enum run_result run(const struct scx_devbox__rodata *cfg, int ncpu,
 		close(hints_fd);
 	unlink(HINTS_API);
 	unlink(STATS_FILE);
+	bpf_link__destroy(rt_link);
 	bpf_link__destroy(link);
 
 	kind = skel->bss->exit_kind;
@@ -263,7 +280,7 @@ static enum run_result run(const struct scx_devbox__rodata *cfg, int ncpu,
 			/* Unloaded without being asked: let systemd restart us. */
 			ret = RUN_FAILED;
 	}
-	scx_devbox__destroy(skel);
+	scx_uq__destroy(skel);
 	return ret;
 }
 
@@ -285,8 +302,8 @@ int main(int argc, char **argv)
 		{ "help",              no_argument,       0, 'h' },
 		{ 0 }
 	};
-	struct scx_devbox__rodata cfg;
-	struct scx_devbox *skel;
+	struct scx_uq__rodata cfg;
+	struct scx_uq *skel;
 	unsigned int stats_secs = 0, restarts = 0;
 	enum run_result res;
 	int ncpu, opt;
@@ -294,14 +311,14 @@ int main(int argc, char **argv)
 	libbpf_set_print(libbpf_print);
 
 	/* The BPF object's initial rodata holds the defaults. */
-	skel = scx_devbox__open();
+	skel = scx_uq__open();
 	if (!skel) {
 		fprintf(stderr, "failed to open BPF skeleton\n");
 		return 1;
 	}
 	cfg = *skel->rodata;
 	base_tune = skel->data->tune;
-	scx_devbox__destroy(skel);
+	scx_uq__destroy(skel);
 
 	while ((opt = getopt_long(argc, argv, "s:m:b:t:H:w:l:p:nFi:vh", opts,
 				  NULL)) != -1) {
@@ -322,10 +339,15 @@ int main(int argc, char **argv)
 		default:  usage(argv[0]); return 2;
 		}
 	}
+	/*
+	 * A zero batch slice would hand batch tasks no time at all, and a zero
+	 * batch wait would serve the batch queue ahead of every interactive task.
+	 */
 	if (base_tune.slice_min_ns > base_tune.slice_ns || !base_tune.slice_ns ||
-	    !base_tune.batch_thresh_ns || !base_tune.hint_thresh_mult) {
-		fprintf(stderr, "slices, threshold and multiplier must be non-zero "
-			"and slice-min <= slice\n");
+	    !base_tune.batch_slice_ns || !base_tune.batch_thresh_ns ||
+	    !base_tune.batch_max_wait_ns || !base_tune.hint_thresh_mult) {
+		fprintf(stderr, "slices, threshold, batch wait and multiplier must be "
+			"non-zero and slice-min <= slice\n");
 		return 2;
 	}
 
@@ -338,8 +360,10 @@ int main(int argc, char **argv)
 		fprintf(stderr, "can't count CPUs\n");
 		return 1;
 	}
-
-
+	if (ncpu > MAX_CPUS) {
+		fprintf(stderr, "%d possible CPUs; scx_uq handles up to %d\n", ncpu, MAX_CPUS);
+		return 1;
+	}
 	/* The kernel asks for a restart e.g. when CPUs change mid-load. */
 	for (;;) {
 		struct timespec t0, t1;

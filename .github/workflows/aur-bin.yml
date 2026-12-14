@@ -1,6 +1,6 @@
 name: AUR -bin
 
-# scdr-bin and scx-devbox-bin, the prebuilt AUR packages: this release's own build of scdr, made by uQ's shared
+# scdr-bin and scx-uq-bin, the prebuilt AUR packages: this release's own build of scdr, made by uQ's shared
 # workflow so installing or updating scdr compiles nothing (uQ's docs/aur-bin.md). The release
 # workflow calls it with its `aur` artifact. Run workflow on a released tag rebuilds it from the
 # AUR's PKGBUILD (a release made before this existed, or a pkgrel bump).
@@ -32,5 +32,5 @@ jobs:
       tag: ${{ inputs.tag }}
       uq-ref: 0631a3370879a92618c17c11bd22fd340114161e
       artifact: ${{ inputs.artifact }}
-      # scx-devbox's BPF types: the sched_ext BTF of Arch's kernel headers.
+      # scx-uq's BPF types: the sched_ext BTF of Arch's kernel headers.
       packages: linux-headers

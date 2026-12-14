@@ -56,8 +56,8 @@ impl Service {
         let session = self.session(uid, sender);
         session.locked = pid == 0;
         let old = std::mem::replace(&mut session.foreground, new.clone());
-        // With devbox handling focus, telling it is all there is to do.
-        if self.devbox_hints {
+        // With uq handling focus, telling it is all there is to do.
+        if self.uq_hints {
             self.write_hints();
             return Ok(());
         }
@@ -160,12 +160,12 @@ impl Service {
             match role {
                 Role::Game => self.in_game(&sessions, info),
                 Role::Audio => sessions.iter().any(|s| s.audio.get(&info.pid) == Some(&info.start_time)),
-                // Left to scx_devbox while it takes hints (see `devbox`).
-                Role::Foreground => focused && !self.devbox_hints,
+                // Left to scx_uq while it takes hints (see `uq`).
+                Role::Foreground => focused && !self.uq_hints,
                 // Never the focused app, even with the foreground role off,
                 // nor agent tools (work the user is waiting on).
                 Role::Background => {
-                    !self.devbox_hints
+                    !self.uq_hints
                         && self.pressure_active
                         && !focused
                         && info.cgroup.starts_with(&app_slice(info.uid))

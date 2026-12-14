@@ -75,7 +75,7 @@ jobs:
 
       # makepkg refuses to run as root. The AUR PKGBUILD builds from the
       # archive above (placed next to it, so makepkg doesn't download it).
-      # scx-devbox compiles against the running kernel's BTF; on a runner
+      # scx-uq compiles against the running kernel's BTF; on a runner
       # kernel without sched_ext the test build is skipped (the AUR files
       # are still made), since users build it on their own sched_ext kernel.
       - name: Build the AUR package from the archive
@@ -86,7 +86,7 @@ jobs:
           mkdir -p aur/scdr
           sed "s|^sha256sums=('SKIP')$|sha256sums=('$sum')|" packaging/aur/scdr/PKGBUILD >aur/scdr/PKGBUILD
           grep -q "^sha256sums=('$sum')$" aur/scdr/PKGBUILD
-          cp packaging/aur/scdr/scdr.install packaging/aur/scdr/scx-devbox.install aur/scdr/
+          cp packaging/aur/scdr/scdr.install packaging/aur/scdr/scx-uq.install aur/scdr/
           useradd -m builder
           mkdir -p build && cp aur/scdr/* "dist/scdr-$VERSION.tar.gz" build/
           chown -R builder:builder aur build
@@ -158,7 +158,7 @@ jobs:
             --title "scdr $VERSION" --notes-file release/notes.md \
             "release/dist/scdr-$VERSION.tar.gz" "release/dist/scdr-$VERSION.tar.gz.sha256"
 
-  # scdr-bin and scx-devbox-bin: this release prebuilt for the AUR, from the `aur` artifact
+  # scdr-bin and scx-uq-bin: this release prebuilt for the AUR, from the `aur` artifact
   # (aur-bin.yml).
   bin:
     needs: [build, release]

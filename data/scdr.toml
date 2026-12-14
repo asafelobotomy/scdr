@@ -35,7 +35,7 @@ iocost = false
 #                instead of the app's window; bytes with K/M/G/T, or % of RAM
 #   io_weight    systemd IOWeight= (needs bfq or [system] iocost)
 #   cpu_weight   systemd CPUWeight= (left unset: tools are work you wait on)
-# scx_devbox treats the slice as neither focused nor background, and scdr's
+# scx_uQ treats the slice as neither focused nor background, and scdr's
 # background role leaves it alone.
 [split]
 apps = ["com.anthropic.Claude", "uq-com_anthropic_Claude"]
@@ -109,26 +109,26 @@ hold_secs = 30
 # ---------------------------------------------------------------------------
 # Scheduler policy.
 #
-# sched_ext: scdr runs its own BPF scheduler, scx_devbox (package
-# scx-devbox), on kernels with sched_ext (linux-zen, linux-cachyos, Arch's
-# linux since 6.12). Values: "devbox" (automatic mode), "devbox:<mode>" or
+# sched_ext: scdr runs its own BPF scheduler, scx_uQ (package
+# scx-uq), on kernels with sched_ext (linux-zen, linux-cachyos, Arch's
+# linux since 6.12). Values: "uq" (automatic mode), "uq:<mode>" or
 # "eevdf" (the kernel's own). Modes: desktop, gaming, throughput, powersave,
 # lowlatency. In automatic mode scdr switches modes on the fly: gaming while a
 # GameMode game runs, powersave on the power-saver profile, throughput once
 # every screen has been locked for 30 s, desktop otherwise. A mode switch is
 # a few numbers written into the running scheduler, never a reload. Keys
 # below pin a choice and are picked in this order: gaming (while a game
-# runs), the power-profiles-daemon profile, default. If scx_devbox is stopped
+# runs), the power-profiles-daemon profile, default. If scx_uQ is stopped
 # by hand (or the kernel ejects it), scdr leaves EEVDF until its choice
 # changes. scdr doesn't run third-party schedulers (scx_loader); a name like
-# "lavd:gaming" in an older file is read as the nearest devbox mode.
+# "lavd:gaming" in an older file is read as the nearest scx_uQ mode.
 
 [sched_ext]
 enable = true
-default = "devbox"
-# gaming = "devbox:gaming"
+default = "uq"
+# gaming = "uq:gaming"
 # [sched_ext.power]
-# power-saver = "devbox:powersave"
+# power-saver = "uq:powersave"
 
 # eevdf: the kernel's own scheduler knobs, used while no sched_ext scheduler
 # runs. preempt: none, voluntary, full, lazy. base_slice_us: 100..100000.
