@@ -252,6 +252,7 @@ Item {
     Accessible.name: "Scheduling: " + L.statusLabel(scdr, pending) + ", " + scheduler.name
     Accessible.onPressAction: togglePopup()
 
+// uq-nav: uQ's bar walk (Super+B, or a controller) reaches a bar widget's and its popup's MouseAreas and presses them
     MouseArea {
         id: mouse
         anchors.fill: parent

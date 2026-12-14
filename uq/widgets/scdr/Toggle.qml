@@ -38,6 +38,7 @@ Item {
             NumberAnimation { duration: 120 }
         }
     }
+// uq-nav: uQ's bar walk (Super+B, or a controller) reaches a bar widget's and its popup's MouseAreas and presses them
     MouseArea {
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor

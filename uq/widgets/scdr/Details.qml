@@ -252,6 +252,7 @@ Item {
             width: details.width
             text: L.boostedLine(modelData)
             // With uQ Tasks, a click shows the process there.
+// uq-nav: uQ's bar walk (Super+B, or a controller) reaches a bar widget's and its popup's MouseAreas and presses them
             MouseArea {
                 anchors.fill: parent
                 enabled: details.w !== null && details.w.tasksApp && (modelData.pids || []).length > 0
