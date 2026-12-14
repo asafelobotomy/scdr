@@ -73,8 +73,8 @@ package_scx-uq-git() {
   install=scx-uq.install
   depends=('glibc' 'libbpf')
   optdepends=('scdr: runs it, switches its mode, and sends per-process and focus hints')
-  provides=('scx-uq' 'scx-devbox')
-  conflicts=('scx-uq' 'scx-devbox')
+  provides=('scx-uq')
+  conflicts=('scx-uq')
   replaces=('scx-devbox-git')
 
   cd "$_pkgname"

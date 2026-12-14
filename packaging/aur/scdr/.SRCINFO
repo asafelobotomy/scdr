@@ -40,6 +40,4 @@ pkgname = scx-uq
 	depends = glibc
 	depends = libbpf
 	optdepends = scdr: runs it, switches its mode, and sends per-process and focus hints
-	provides = scx-devbox
-	conflicts = scx-devbox
 	replaces = scx-devbox

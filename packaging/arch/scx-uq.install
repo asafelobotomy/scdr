@@ -1,8 +1,8 @@
 # shellcheck shell=bash
 # Sourced by pacman (no shebang).
 post_install() {
-  # Renamed from scx-devbox (scdr 0.9): its unit file is gone, so drop a boot
-  # link to it. scx_uq.service conflicts with scx_devbox.service, so scdr
+  # Renamed from scx-devbox (scdr 0.9): drop its boot link so only scx_uq
+  # starts at boot (the old package may stay until Bindle or you remove it). scx_uq.service conflicts with scx_devbox.service, so scdr
   # starting scx_uq replaces one still running.
   rm -f /etc/systemd/system/multi-user.target.wants/scx_devbox.service
   cat <<'MSG'

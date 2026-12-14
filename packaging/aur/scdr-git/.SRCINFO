@@ -43,7 +43,5 @@ pkgname = scx-uq-git
 	depends = libbpf
 	optdepends = scdr: runs it, switches its mode, and sends per-process and focus hints
 	provides = scx-uq
-	provides = scx-devbox
 	conflicts = scx-uq
-	conflicts = scx-devbox
 	replaces = scx-devbox-git

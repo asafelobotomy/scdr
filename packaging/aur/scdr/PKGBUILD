@@ -67,8 +67,9 @@ package_scx-uq() {
   depends=('glibc' 'libbpf')
   optdepends=('scdr: runs it, switches its mode, and sends per-process and focus hints')
   # scx_devbox was its name in scdr 0.9.
-  provides=('scx-devbox')
-  conflicts=('scx-devbox')
+  # No conflicts with scx-devbox (no shared files): both can sit side by side for one
+  # transaction, so an AUR helper never stops at a conflict question. Bindle removes
+  # the old package afterwards; scx-uq.install turns its boot unit off.
   replaces=('scx-devbox')
 
   cd "$pkgbase-$pkgver"
