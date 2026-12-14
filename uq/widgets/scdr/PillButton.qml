@@ -29,6 +29,7 @@ Rectangle {
         text: button.text
         color: button.ctx ? (button.primary ? button.ctx.Theme.accentText : button.ctx.Theme.text) : "white"
     }
+// uq-nav: uQ's bar walk (Super+B, or a controller) reaches a bar widget's and its popup's MouseAreas and presses them
     MouseArea {
         id: mouse
         anchors.fill: parent

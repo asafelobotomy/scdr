@@ -25,3 +25,7 @@ files = ["data/plasmoid/org.scdr.widget/contents/ui/UqCopyAction.qml"]
 [uq-page]
 version = "1.0.0"
 files = ["uq/pages/scdr/uq-page.js"]
+
+[uq-nav]
+version = "1.0.0"
+files = ["scripts/check-uq-nav.sh"]
