@@ -9,8 +9,8 @@
 //! move) gets a scope of its own when it is next evaluated.
 //!
 //! An app's tool scopes share `app-<app>-tools.slice`, which carries the
-//! `[split]` limits for all of them and is what scx_devbox is told to treat
-//! as neither focused nor background (see `devbox::write_hints`).
+//! `[split]` limits for all of them and is what scx_uq is told to treat
+//! as neither focused nor background (see `scx_uq::write_hints`).
 
 use super::unit_jobs::UnitJob;
 use super::{Service, Trigger};
@@ -36,7 +36,7 @@ pub(super) struct SplitState {
     /// Tools slices seen: their cgroup, and the limits last set on them.
     /// Kept after they empty, so stopping scdr still undoes the limits.
     slices: std::collections::BTreeMap<UnitId, (String, SliceLimits)>,
-    /// Each slice cgroup's inode (its id for devbox) when the hints were
+    /// Each slice cgroup's inode (its id for uq) when the hints were
     /// last written; a slice made again gets a new one.
     slice_ids: HashMap<String, u64>,
 }
@@ -174,7 +174,7 @@ impl Service {
     }
 
     /// A process runs in a tool scope: make sure its slice has the
-    /// configured limits, and that devbox knows the slice.
+    /// configured limits, and that uq knows the slice.
     fn note_tools_slice(&mut self, cgroup: &str) {
         let Some(slice_cg) = units::unit_cgroup(cgroup).and_then(|s| s.rsplit_once('/').map(|(p, _)| p.to_owned()))
         else {
@@ -205,7 +205,7 @@ impl Service {
         }
         self.split.slices.insert(id, (slice_cg, want));
         if new || moved {
-            // Same text, new cgroup id: devbox must read it again.
+            // Same text, new cgroup id: uq must read it again.
             self.hints_written = None;
             self.write_hints();
         }
@@ -227,7 +227,7 @@ impl Service {
         }
     }
 
-    /// The cgroups of the tools slices that exist now, for devbox's hints.
+    /// The cgroups of the tools slices that exist now, for uq's hints.
     pub(super) fn tools_slice_cgroups(&self) -> Vec<String> {
         let mut out: Vec<String> = self
             .split

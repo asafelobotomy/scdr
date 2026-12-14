@@ -1,7 +1,7 @@
 //! Daemon state: which processes exist, what applies to them, and why.
 
 mod control;
-mod devbox;
+mod scx_uq;
 mod inherit;
 mod knobs;
 mod ledger;
@@ -14,7 +14,7 @@ mod transition;
 mod unit_jobs;
 
 pub use control::{ProcessReport, WidgetSamples, WidgetState};
-pub use devbox::HINTS_FILE as DEVBOX_HINTS_FILE;
+pub use scx_uq::HINTS_FILE as UQ_HINTS_FILE;
 pub use pressure::cpu_some_avg10;
 pub use roles::SessionReport;
 pub use unit_jobs::{UnitDone, UnitJob, spawn_worker as spawn_unit_worker};
@@ -143,15 +143,15 @@ pub struct Service {
     /// Where the crash-recovery ledger lives (see `ledger`); `None` disables it.
     pub ledger_path: Option<std::path::PathBuf>,
     ledger_written: Option<String>,
-    /// Where focus hints for scx_devbox go (see `devbox`); `None` disables them.
+    /// Where focus hints for scx_uq go (see `uq`); `None` disables them.
     pub hints_path: Option<std::path::PathBuf>,
-    devbox_hints: bool,
-    /// When devbox stopped taking hints, while within the grace period.
-    devbox_gone_since: Option<std::time::Instant>,
-    devbox_mode: Option<crate::config::policy::Mode>,
-    /// scx_devbox stats samples new this tick, and the last seq taken.
-    devbox_samples: Vec<devbox::DevboxSample>,
-    devbox_seq: u64,
+    uq_hints: bool,
+    /// When uq stopped taking hints, while within the grace period.
+    uq_gone_since: Option<std::time::Instant>,
+    uq_mode: Option<crate::config::policy::Mode>,
+    /// scx_uq stats samples new this tick, and the last seq taken.
+    uq_samples: Vec<scx_uq::UqSample>,
+    uq_seq: u64,
     hints_written: Option<String>,
 }
 
@@ -181,11 +181,11 @@ impl Service {
             ledger_path: None,
             ledger_written: None,
             hints_path: None,
-            devbox_hints: false,
-            devbox_gone_since: None,
-            devbox_mode: None,
-            devbox_samples: Vec::new(),
-            devbox_seq: 0,
+            uq_hints: false,
+            uq_gone_since: None,
+            uq_mode: None,
+            uq_samples: Vec::new(),
+            uq_seq: 0,
             hints_written: None,
         }
     }

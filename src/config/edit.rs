@@ -51,7 +51,7 @@ const fn key(key: &'static str, kind: Kind, group: &'static str, label: &'static
 }
 
 const PREEMPT: &[&str] = &["none", "voluntary", "full", "lazy"];
-const SCHED_CHOICES: &[&str] = &["devbox", "devbox:desktop", "devbox:gaming", "devbox:throughput", "devbox:powersave", "devbox:lowlatency", "eevdf"];
+const SCHED_CHOICES: &[&str] = &["uq", "uq:desktop", "uq:gaming", "uq:throughput", "uq:powersave", "uq:lowlatency", "eevdf"];
 
 pub const KEYS: &[Key] = &[
     Key { default: Some("false"), ..key("system.iocost", Kind::Bool, "System", "Disk weights on every disk", "Turn on the kernel's iocost controller on disks without bfq, so IOWeight takes effect. Put back when scdr stops.") },
@@ -63,8 +63,8 @@ pub const KEYS: &[Key] = &[
     Key { min: Some(0.0), max: Some(3600.0), unit: "s", default: Some("30"), ..key("pressure.hold_secs", Kind::Uint, "CPU pressure", "Wait between switches", "The least time between lowering and raising background apps.") },
     Key { choices: PREEMPT, ..key("eevdf.preempt", Kind::Text, "Kernel scheduler", "Preemption", "How eagerly the kernel scheduler interrupts a running task. Used while no sched_ext scheduler runs.") },
     Key { min: Some(100.0), max: Some(100000.0), unit: "µs", ..key("eevdf.base_slice_us", Kind::Uint, "Kernel scheduler", "Base time slice", "The kernel scheduler's base slice. Used while no sched_ext scheduler runs.") },
-    Key { default: Some("true"), ..key("sched_ext.enable", Kind::Bool, "CPU scheduler", "Run scdr's own scheduler", "scx_devbox, on kernels with sched_ext. Off leaves the scheduler alone.") },
-    Key { choices: SCHED_CHOICES, default: Some("devbox"), ..key("sched_ext.default", Kind::Text, "CPU scheduler", "Scheduler", "devbox picks its mode by itself; devbox:<mode> pins one; eevdf is the kernel's own.") },
+    Key { default: Some("true"), ..key("sched_ext.enable", Kind::Bool, "CPU scheduler", "Run scdr's own scheduler", "scx_uQ, on kernels with sched_ext. Off leaves the scheduler alone.") },
+    Key { choices: SCHED_CHOICES, default: Some("uq"), ..key("sched_ext.default", Kind::Text, "CPU scheduler", "Scheduler", "uq picks its mode by itself; uq:<mode> pins one; eevdf is the kernel's own.") },
     Key { choices: SCHED_CHOICES, ..key("sched_ext.gaming", Kind::Text, "CPU scheduler", "While a game runs", "Empty: the automatic mode already uses gaming while a game runs.") },
     Key { adds: true, ..key("exceptions.name", Kind::List, "Left alone", "Never touch these", "Process names scdr never changes.") },
     Key { adds: true, ..key("exceptions.launchers", Kind::List, "Left alone", "Launchers", "Programs that start other programs: what they start is judged by itself, not by its parent.") },

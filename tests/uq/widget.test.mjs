@@ -20,9 +20,9 @@ const sample = (seq, over = {}) => ({
 });
 const stateText = (over = {}) => JSON.stringify({
   paused: false, managed: 3, power_profile: "balanced", cpu_pressure: 7.4, pressure_active: false,
-  scheduler: ["sched_ext: devbox (started outside scdr; left alone)"],
+  scheduler: ["sched_ext: scx_uq (started outside scdr; left alone)"],
   roles: [["game", "game", true], ["background", "background", false]], agents: 1,
-  boosted: [], memory_pressure: 1, io_pressure: 2, devbox: [], ...over,
+  boosted: [], memory_pressure: 1, io_pressure: 2, uq: [], ...over,
 });
 
 test("parseState normalises State and refuses junk", () => {
@@ -40,15 +40,15 @@ test("parseState normalises State and refuses junk", () => {
 
 test("parseSamples reads the live numbers and withSamples puts them on State", () => {
   const x = L.parseSamples(JSON.stringify({ cpu_pressure: 33, memory_pressure: null, io_pressure: 4,
-    devbox: [sample(5), { junk: true }] }));
+    uq: [sample(5), { junk: true }] }));
   assert.equal(x.cpuPressure, 33);
   assert.equal(x.memoryPressure, null);
-  assert.deepEqual(plain(x.devbox.map((d) => d.seq)), [5]);
+  assert.deepEqual(plain(x.uq.map((d) => d.seq)), [5]);
   assert.equal(L.parseSamples("{"), null);
   assert.equal(L.parseSamples("[]"), null);
   // scdrd with Samples leaves the samples out of State.
-  const s = L.parseState(stateText({ devbox: undefined }));
-  assert.deepEqual(plain(s.devbox), []);
+  const s = L.parseState(stateText({ uq: undefined }));
+  assert.deepEqual(plain(s.uq), []);
   const merged = L.withSamples(s, x);
   assert.equal(merged.cpuPressure, 33);
   assert.equal(merged.ioPressure, 4);
@@ -73,12 +73,12 @@ test("skip pads the time spent hidden with zeros, at most the whole history", ()
 
 test("schedulerInfo names the running scheduler", () => {
   const name = (lines) => L.schedulerInfo(lines).name;
-  assert.deepEqual(plain(L.schedulerInfo(["sched_ext: devbox (by scdr)", "eevdf: x"])),
-    { name: "scx_devbox", note: "by scdr" });
-  assert.deepEqual(plain(L.schedulerInfo(["sched_ext: devbox (by scdr)", "devbox mode: gaming (a game runs)", "eevdf: x"])),
-    { name: "scx_devbox · Gaming", note: "automatic: a game runs" });
-  assert.deepEqual(plain(L.schedulerInfo(["sched_ext: devbox (trial)", "devbox mode: lowlatency (chosen)"])),
-    { name: "scx_devbox · Low latency", note: "mode chosen in settings" });
+  assert.deepEqual(plain(L.schedulerInfo(["sched_ext: scx_uq (by scdr)", "eevdf: x"])),
+    { name: "scx_uQ", note: "by scdr" });
+  assert.deepEqual(plain(L.schedulerInfo(["sched_ext: scx_uq (by scdr)", "scx_uq mode: gaming (a game runs)", "eevdf: x"])),
+    { name: "scx_uQ · Gaming", note: "automatic: a game runs" });
+  assert.deepEqual(plain(L.schedulerInfo(["sched_ext: scx_uq (trial)", "scx_uq mode: lowlatency (chosen)"])),
+    { name: "scx_uQ · Low latency", note: "mode chosen in settings" });
   assert.equal(name(["sched_ext: lavd_1.1.0_x86_64 (started outside scdr; left alone)"]), "lavd");
   assert.equal(name(["sched_ext: eevdf (by scdr)", "eevdf: base_slice=3000us preempt=full"]), "Kernel default (EEVDF)");
   assert.equal(name(["sched_ext: eevdf (this kernel can't run sched_ext schedulers)"]), "Kernel default (EEVDF)");
@@ -91,32 +91,32 @@ test("record keeps 180 samples, skips seen ones and follows a loader restart", (
   const h = L.newHistory();
   assert.equal(h.length, 180);
   for (const k of L.KEYS) assert.equal(h.data[k].length, 180);
-  const s1 = L.parseState(stateText({ devbox: [sample(1), sample(2)] }));
+  const s1 = L.parseState(stateText({ uq: [sample(1), sample(2)] }));
   assert.equal(L.record(h, s1, 1000), 2);
   assert.equal(h.lastSeq, 2);
-  assert.ok(h.devbox);
+  assert.ok(h.uq);
   assert.deepEqual(plain(h.data.interactive.slice(-2)), [10, 20]);
   assert.deepEqual(plain(h.data.cpu.slice(-2)), [7.4, 7.4]);
   // The same samples again: nothing new.
   assert.equal(L.record(h, s1, 1500), 0);
-  assert.equal(L.record(h, L.parseState(stateText({ devbox: [sample(2), sample(3)] })), 2000), 1);
+  assert.equal(L.record(h, L.parseState(stateText({ uq: [sample(2), sample(3)] })), 2000), 1);
   assert.equal(L.last(h, "wait_max"), 0.3);
   // Restarted: the sequence starts again.
-  assert.equal(L.record(h, L.parseState(stateText({ devbox: [sample(1, { interactive: 99 })] })), 3000), 1);
+  assert.equal(L.record(h, L.parseState(stateText({ uq: [sample(1, { interactive: 99 })] })), 3000), 1);
   assert.equal(L.last(h, "interactive"), 99);
   for (const k of L.KEYS) assert.equal(h.data[k].length, 180);
-  for (let i = 0; i < 400; i++) L.record(h, L.parseState(stateText({ devbox: [sample(10 + i)] })), 4000 + i);
+  for (let i = 0; i < 400; i++) L.record(h, L.parseState(stateText({ uq: [sample(10 + i)] })), 4000 + i);
   for (const k of L.KEYS) assert.equal(h.data[k].length, 180);
 });
 
-test("tick records pressure only while devbox is silent", () => {
+test("tick records pressure only while uq is silent", () => {
   const h = L.newHistory(5);
   const s = L.parseState(stateText({ cpu_pressure: 40 }));
   assert.equal(L.tick(h, null, 10000), false);
   assert.equal(L.tick(h, s, 10000), true);
   assert.equal(L.last(h, "cpu"), 40);
   assert.equal(L.last(h, "interactive"), 0);
-  L.record(h, L.parseState(stateText({ devbox: [sample(1)] })), 20000);
+  L.record(h, L.parseState(stateText({ uq: [sample(1)] })), 20000);
   assert.equal(L.tick(h, s, 21000), false);
   assert.equal(L.tick(h, s, 23000), true);
   assert.equal(h.data.cpu.length, 5);

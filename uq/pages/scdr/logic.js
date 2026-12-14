@@ -5,7 +5,7 @@
 
 var RULE_NAME = "^[A-Za-z0-9][A-Za-z0-9._+*?@ -]{0,63}$";
 var PROFILE = "^[a-z0-9][a-z0-9_-]{0,39}$";
-var CHOICE = "^(eevdf|devbox(:(desktop|gaming|throughput|powersave|lowlatency))?)$";
+var CHOICE = "^(eevdf|uq(:(desktop|gaming|throughput|powersave|lowlatency))?)$";
 var MODE_LABELS = { auto: "Automatic", desktop: "Desktop", gaming: "Gaming", throughput: "Throughput",
                     powersave: "Power saving", lowlatency: "Low latency" };
 
@@ -100,14 +100,17 @@ function readState(result) {
     return { status: "ready", state: s };
 }
 
+// "scx_uq:auto" -> "uq"; scdr 0.9's name, devbox, is the same scheduler.
 function normChoice(v) {
     if (typeof v !== "string" || v === "")
         return "";
     var s = v.indexOf("scx_") === 0 ? v.slice(4) : v;
+    if (s === "devbox" || s.indexOf("devbox:") === 0)
+        s = "uq" + s.slice(6);
     return s.length > 5 && s.slice(-5) === ":auto" ? s.slice(0, -5) : s;
 }
 
-// "devbox:gaming" -> "scx_devbox, Gaming"; a third-party name from an older file is marked.
+// "uq:gaming" -> "scx_uQ, Gaming"; a third-party name from an older file is marked.
 function choiceLabel(v) {
     var s = normChoice(v);
     if (s === "" || s === "eevdf")
@@ -115,9 +118,9 @@ function choiceLabel(v) {
     var i = s.indexOf(":");
     var name = i < 0 ? s : s.slice(0, i);
     var mode = i < 0 ? "auto" : s.slice(i + 1);
-    if (name !== "devbox")
+    if (name !== "uq")
         return clip(s, 40) + " (no longer used)";
-    return "scx_devbox, " + (MODE_LABELS[mode] || clip(mode, 20));
+    return "scx_uQ, " + (MODE_LABELS[mode] || clip(mode, 20));
 }
 
 function ruleNameOf(rule) {
@@ -210,13 +213,13 @@ function parseSettings(text) {
         base: base,
         layerRules: rules,
         profiles: Object.keys(names).sort(),
-        devbox: { installed: sc.installed === true, supported: sc.supported === true,
+        uq: { installed: sc.installed === true, supported: sc.supported === true,
                   description: clip(typeof sc.description === "string" ? sc.description : "", 400) },
         modes: modes,
         powerProfiles: power,
         schedExt: le.enable !== undefined ? le.enable === true : be.enable === true,
         currentScheduler: typeof s.current_scheduler === "string" ? (normChoice(s.current_scheduler) === "eevdf"
-            ? "Kernel default" : "scx_devbox") : "",
+            ? "Kernel default" : "scx_uQ") : "",
         currentMode: typeof s.current_mode === "string" && MODE_LABELS[s.current_mode] ? MODE_LABELS[s.current_mode] : "",
         trial: trialOf(s.trial)
     };

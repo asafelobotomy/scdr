@@ -1,4 +1,4 @@
-//! What the settings pages show about scdr's scheduler: whether scx_devbox
+//! What the settings pages show about scdr's scheduler: whether scx_uq
 //! is installed and can run here, and what each of its modes is for.
 
 use crate::config::policy::Mode;
@@ -24,8 +24,8 @@ pub struct ModeInfo {
 
 pub fn inventory() -> SchedulerInfo {
     SchedulerInfo {
-        name: "devbox",
-        installed: crate::policy::devbox::installed(),
+        name: "uq",
+        installed: crate::policy::scx_uq::installed(),
         supported: crate::system::sched_ext().is_some(),
         description: "scdr's own scheduler: the focused app and short tasks first, builds and indexers wait, \
                       and it follows what scdr knows about each program. Its mode changes on the fly.",

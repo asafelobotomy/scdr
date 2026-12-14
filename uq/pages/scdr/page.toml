@@ -26,12 +26,12 @@ keywords = ["role", "profile", "power", "foreground", "audio", "game", "backgrou
 [[setting]]
 id = "scheduler"
 label = "CPU scheduler"
-keywords = ["scheduler", "sched_ext", "scx", "devbox", "scx_devbox", "eevdf", "gaming", "power", "mode", "automatic"]
+keywords = ["scheduler", "sched_ext", "scx", "uq", "scx_uq", "eevdf", "gaming", "power", "mode", "automatic"]
 
 [[setting]]
 id = "scheduler-modes"
 label = "Scheduler modes"
-keywords = ["mode", "try", "trial", "desktop", "gaming", "throughput", "powersave", "power saving", "lowlatency", "low latency", "devbox"]
+keywords = ["mode", "try", "trial", "desktop", "gaming", "throughput", "powersave", "power saving", "lowlatency", "low latency", "uq"]
 
 [[setting]]
 id = "kernel-tuning"

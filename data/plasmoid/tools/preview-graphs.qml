@@ -28,7 +28,7 @@ ApplicationWindow {
     LiveGraphs {
         anchors.fill: parent
         anchors.margins: Kirigami.Units.largeSpacing
-        devbox: true
+        uq: true
         revision: 1
         length: win.n
         hist: ({

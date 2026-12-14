@@ -1,8 +1,9 @@
 [Unit]
-Description=scx_devbox sched_ext scheduler (low-end dev boxes with LLM agents)
+Description=scx_uQ, uQ's sched_ext scheduler (run and switched by scdr)
 Documentation=file://@DOCDIR@/README.md
-# Only one sched_ext scheduler can run: scx_devbox replaces scx_loader's.
-Conflicts=scx.service scx_loader.service
+# Only one sched_ext scheduler can run: scx_uq replaces scx_loader's, and
+# scx_devbox, its own name in scdr 0.9 (still running right after the upgrade).
+Conflicts=scx.service scx_loader.service scx_devbox.service
 After=scdrd.service
 # A kernel without sched_ext skips it quietly instead of failing at boot.
 ConditionPathExists=/sys/kernel/sched_ext
@@ -11,20 +12,20 @@ StartLimitBurst=3
 
 [Service]
 Type=simple
-ExecStart=@BINDIR@/scx_devbox
+ExecStart=@BINDIR@/scx_uq
 # If the kernel ejects the scheduler (stall, error) the loader exits 1 and the
 # system is already back on EEVDF; retry a few times, then stay on EEVDF.
 Restart=on-failure
 RestartSec=5
 Nice=-5
-# /run/scx_devbox/api tells scdr this loader takes focus hints, which scdr
-# writes to /run/scdr/devbox-hints (see src/hints.h).
-RuntimeDirectory=scx_devbox
+# /run/scx_uq/api tells scdr this loader takes focus hints, which scdr
+# writes to /run/scdr/uq-hints (see src/hints.h).
+RuntimeDirectory=scx_uq
 RuntimeDirectoryMode=0755
 
 # The sandbox. The loader is root and loads a BPF scheduler, so it keeps the capabilities
 # that needs and loses the rest of the machine: the file system is read-only for it apart
-# from /run/scx_devbox, home folders and the network are not there, and it can't gain
+# from /run/scx_uq, home folders and the network are not there, and it can't gain
 # privileges or load kernel modules. It reads /sys/kernel/sched_ext, /sys/fs/cgroup and
 # scdr's hints in /run/scdr.
 NoNewPrivileges=yes

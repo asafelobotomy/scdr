@@ -1,4 +1,4 @@
-// The kernel scheduler's own knobs, used while scx_devbox doesn't run: preemption and the base
+// The kernel scheduler's own knobs, used while scx_uQ doesn't run: preemption and the base
 // time slice, by default and per power profile.
 import QtQuick
 import QtQuick.Layouts
@@ -29,7 +29,7 @@ ColumnLayout {
         Layout.fillWidth: true
     }
     UqLabel {
-        text: "Used while scx_devbox doesn't run. Preemption sets how soon a waiting task may interrupt a running one; the time slice is how long a task runs before others get a turn."
+        text: "Used while scx_uQ doesn't run. Preemption sets how soon a waiting task may interrupt a running one; the time slice is how long a task runs before others get a turn."
         color: section.host.mutedColor
         wrapMode: Text.Wrap
         Layout.fillWidth: true

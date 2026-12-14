@@ -3,7 +3,7 @@ CC       ?= cc
 BPFTOOL  ?= bpftool
 PREFIX   ?= /usr/local
 UNITDIR  ?= /etc/systemd/system
-DOCDIR   ?= $(PREFIX)/share/doc/scx_devbox
+DOCDIR   ?= $(PREFIX)/share/doc/scx_uq
 BUILD    ?= build
 ARCH     := $(shell uname -m | sed -e 's/x86_64/x86/' -e 's/aarch64/arm64/')
 
@@ -12,7 +12,7 @@ CFLAGS   ?= -O2 -g -Wall -Wextra
 BPF_CFLAGS := -O2 -g -Wall -Wno-missing-declarations -target bpf -D__TARGET_ARCH_$(ARCH) \
               -mcpu=v3 -I$(BUILD) -Isrc
 
-all: $(BUILD)/scx_devbox $(BUILD)/latbench
+all: $(BUILD)/scx_uq $(BUILD)/latbench
 
 $(BUILD)/latbench: tools/latbench.c | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $< -o $@ $(LDFLAGS)
@@ -33,26 +33,26 @@ VMLINUX_BTF ?= $(shell if $(call HAS_SCX,/sys/kernel/btf/vmlinux); then echo /sy
 $(BUILD)/vmlinux.h: | $(BUILD)
 	$(BPFTOOL) btf dump file $(VMLINUX_BTF) format c > $@
 
-$(BUILD)/devbox.bpf.o: src/devbox.bpf.c $(wildcard src/devbox*.h) $(BUILD)/vmlinux.h
+$(BUILD)/uq.bpf.o: src/uq.bpf.c $(wildcard src/uq*.h) $(BUILD)/vmlinux.h
 	$(CLANG) $(BPF_CFLAGS) -c $< -o $@
 
-$(BUILD)/devbox.bpf.skel.h: $(BUILD)/devbox.bpf.o
-	$(BPFTOOL) gen skeleton $< name scx_devbox > $@
+$(BUILD)/uq.bpf.skel.h: $(BUILD)/uq.bpf.o
+	$(BPFTOOL) gen skeleton $< name scx_uq > $@
 
-$(BUILD)/scx_devbox: src/devbox.c $(wildcard src/*.h) $(BUILD)/devbox.bpf.skel.h
+$(BUILD)/scx_uq: src/uq.c $(wildcard src/*.h) $(BUILD)/uq.bpf.skel.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) -I$(BUILD) -Isrc $< -o $@ $(LDFLAGS) -lbpf -lelf -lz
 
-install: $(BUILD)/scx_devbox
-	install -Dm755 $(BUILD)/scx_devbox $(DESTDIR)$(PREFIX)/bin/scx_devbox
+install: $(BUILD)/scx_uq
+	install -Dm755 $(BUILD)/scx_uq $(DESTDIR)$(PREFIX)/bin/scx_uq
 	install -Dm644 README.md $(DESTDIR)$(DOCDIR)/README.md
 	install -dm755 $(DESTDIR)$(UNITDIR)
 	sed -e 's|@BINDIR@|$(PREFIX)/bin|' -e 's|@DOCDIR@|$(DOCDIR)|' \
-		dist/scx_devbox.service > $(DESTDIR)$(UNITDIR)/scx_devbox.service
-	chmod 644 $(DESTDIR)$(UNITDIR)/scx_devbox.service
+		dist/scx_uq.service > $(DESTDIR)$(UNITDIR)/scx_uq.service
+	chmod 644 $(DESTDIR)$(UNITDIR)/scx_uq.service
 
 uninstall:
-	rm -f $(DESTDIR)$(PREFIX)/bin/scx_devbox \
-	      $(DESTDIR)$(UNITDIR)/scx_devbox.service
+	rm -f $(DESTDIR)$(PREFIX)/bin/scx_uq \
+	      $(DESTDIR)$(UNITDIR)/scx_uq.service
 	rm -rf $(DESTDIR)$(DOCDIR)
 
 clean:

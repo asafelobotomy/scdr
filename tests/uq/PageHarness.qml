@@ -20,7 +20,7 @@ Item {
             power_profile: "balanced",
             cpu_pressure: 34.2,
             pressure_active: false,
-            scheduler: ["sched_ext: devbox (by scdr)", "devbox mode: desktop (desktop)"],
+            scheduler: ["sched_ext: scx_uq (by scdr)", "scx_uq mode: desktop (desktop)"],
             roles: [["foreground", "desktop", true], ["audio", "realtime", true], ["game", "game", true], ["background", "background", false]],
             agents: 1,
             boosted: [
@@ -33,7 +33,7 @@ Item {
     function settingsDoc(rules, over) {
         return Object.assign({
             layer: {
-                sched_ext: { enable: true, default: "devbox", power: { performance: "devbox:throughput" } },
+                sched_ext: { enable: true, default: "uq", power: { performance: "uq:throughput" } },
                 rule: rules || [{ profile: "desktop", name: "firefox" }, { profile: "game", name: ["steam*"] }, { profile: "background", exe: "/x/*", name: "x" }]
             },
             base: {
@@ -42,7 +42,7 @@ Item {
                 rule: [{ profile: "background", name: "baloo*", _source: "/usr/share/scdr/scdr.toml" }]
             },
             scheduler: {
-                name: "devbox", installed: true, supported: true, description: "scdr's own scheduler.",
+                name: "uq", installed: true, supported: true, description: "scdr's own scheduler.",
                 modes: [
                     { name: "auto", label: "Automatic", description: "scdr picks: gaming while a game runs, power saving on the power-saver profile, throughput while the screen is locked, desktop otherwise." },
                     { name: "desktop", label: "Desktop", description: "Balanced: the focused app and short tasks stay quick while builds use what is left." },
@@ -52,7 +52,7 @@ Item {
                     { name: "lowlatency", label: "Low latency", description: "The shortest slices and quickest preemption, for audio work; costs some throughput." }
                 ]
             },
-            current_scheduler: "devbox",
+            current_scheduler: "uq",
             current_mode: "desktop",
             trial: null,
             power_profiles: ["power-saver", "balanced", "performance"]

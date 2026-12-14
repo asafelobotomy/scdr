@@ -2,7 +2,7 @@
 // (ported from the Plasma widget's LiveGraphs.qml) and what is boosted now. `w` is Widget.qml's
 // root, which keeps the state and the history.
 //
-// The popup keeps one size: rows come and go (boosted apps, graphs once devbox samples arrive,
+// The popup keeps one size: rows come and go (boosted apps, graphs once uq samples arrive,
 // status lines), and a popup window that resizes while open loses the shell's focus grab, so a
 // click outside or Esc no longer closes it. The content scrolls inside instead.
 import QtQuick
@@ -37,7 +37,7 @@ Item {
     readonly property var s: w ? w.scdr : null
     readonly property var h: w ? w.hist : null
     readonly property int rev: w ? w.revision : 0
-    readonly property bool devbox: h !== null && rev >= 0 && h.devbox
+    readonly property bool uq: h !== null && rev >= 0 && h.uq
     readonly property int small: t ? t.fontSize - 1 : 10
     readonly property var boostedRows: L.grouped(s ? s.boosted : [])
     readonly property int maxBoosted: 6
@@ -198,7 +198,7 @@ Item {
     Caption { ctx: details.c; visible: details.s !== null; text: "Live"; bold: true }
     Graph {
         objectName: "wait-graph"
-        visible: details.devbox
+        visible: details.uq
         width: details.width
         ctx: details.c
         hist: details.h
@@ -215,7 +215,7 @@ Item {
     }
     Graph {
         objectName: "sched-graph"
-        visible: details.devbox
+        visible: details.uq
         width: details.width
         ctx: details.c
         hist: details.h
@@ -234,10 +234,10 @@ Item {
         ctx: details.c
         hist: details.h
         revision: details.rev
-        title: details.devbox ? "Pressure and CPU frequency target, %" : "Pressure, %"
-        keys: details.devbox ? ["cpu", "memory", "io", "perf"] : ["cpu", "memory", "io"]
+        title: details.uq ? "Pressure and CPU frequency target, %" : "Pressure, %"
+        keys: details.uq ? ["cpu", "memory", "io", "perf"] : ["cpu", "memory", "io"]
         colors: details.t ? [details.t.accent, details.t.error, details.t.warning, details.t.success] : []
-        names: details.devbox ? ["CPU", "Memory", "IO", "Frequency"] : ["CPU", "Memory", "IO"]
+        names: details.uq ? ["CPU", "Memory", "IO", "Frequency"] : ["CPU", "Memory", "IO"]
         values: [details.last("cpu"), details.last("memory"), details.last("io"), details.last("perf")].map(function (v) { return Math.round(v) + "%"; })
         yMax: 100
     }

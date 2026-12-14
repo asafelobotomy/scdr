@@ -1,4 +1,4 @@
-// Schedulers: whether scdr runs its own scheduler, scx_devbox, and in which
+// Schedulers: whether scdr runs its own scheduler, scx_uQ, and in which
 // mode (by default, while gaming, per power profile), EEVDF's knobs, and the
 // modes with a trial run of each.
 
@@ -18,12 +18,12 @@ KCM.SimpleKCM {
         store.save();
     }
 
-    readonly property var devbox: (store.revision, store.info.scheduler || { modes: [] })
+    readonly property var uq: (store.revision, store.info.scheduler || { modes: [] })
     readonly property var profiles: store.info.power_profiles || []
     readonly property var modeNames: ["auto", "desktop", "gaming", "throughput", "powersave", "lowlatency"]
 
     function modeLabel(m) {
-        const found = (devbox.modes || []).find(x => x.name === m);
+        const found = (uq.modes || []).find(x => x.name === m);
         return found ? found.label : m;
     }
 
@@ -33,18 +33,18 @@ KCM.SimpleKCM {
         }
         const bare = v.startsWith("scx_") ? v.slice(4) : v;
         const [name, mode] = bare.split(":");
-        if (name !== "devbox") {
+        if (name !== "uq") {
             return i18n("%1 (no longer used)", bare);
         }
-        return i18n("scx_devbox, %1", modeLabel(mode || "auto"));
+        return i18n("scx_uQ, %1", modeLabel(mode || "auto"));
     }
 
     function modeValue(m) {
-        return m === "auto" ? "devbox" : "devbox:" + m;
+        return m === "auto" ? "uq" : "uq:" + m;
     }
 
     function schedChoices(fallback) {
-        const out = [{ text: i18n("Not set (%1)", schedLabel(fallback === undefined ? "devbox" : fallback)), value: null }];
+        const out = [{ text: i18n("Not set (%1)", schedLabel(fallback === undefined ? "uq" : fallback)), value: null }];
         for (const m of modeNames) {
             out.push({ text: schedLabel(modeValue(m)), value: modeValue(m) });
         }
@@ -100,20 +100,20 @@ KCM.SimpleKCM {
                 Kirigami.FormData.label: i18n("Running now:")
                 text: page.store.info.current_scheduler === "eevdf" || !page.store.info.current_scheduler
                       ? page.schedLabel("eevdf")
-                      : i18n("scx_devbox, %1", page.modeLabel(page.store.info.current_mode || "auto"))
+                      : i18n("scx_uQ, %1", page.modeLabel(page.store.info.current_mode || "auto"))
             }
             QQC2.Label {
-                visible: page.devbox.supported === false || page.devbox.installed === false
+                visible: page.uq.supported === false || page.uq.installed === false
                 Layout.maximumWidth: Kirigami.Units.gridUnit * 24
                 wrapMode: Text.WordWrap
                 color: Kirigami.Theme.neutralTextColor
-                text: page.devbox.supported === false
-                      ? i18n("This kernel can't run sched_ext schedulers (linux-zen and linux-cachyos can).")
-                      : i18n("scx_devbox isn't installed: install the scx-devbox package.")
+                text: page.uq.supported === false
+                      ? i18n("This kernel can't run sched_ext schedulers (Arch's linux, linux-zen and linux-cachyos can).")
+                      : i18n("scx_uQ isn't installed: install the scx-uq package.")
             }
             QQC2.Switch {
                 Kirigami.FormData.label: i18n("sched_ext:")
-                text: i18n("Run scdr's own scheduler (scx_devbox)")
+                text: i18n("Run scdr's own scheduler (scx_uQ)")
                 checked: (page.store.revision, page.store.effective(["sched_ext", "enable"]) === true)
                 onToggled: page.store.set(["sched_ext", "enable"], checked)
             }
@@ -150,12 +150,12 @@ KCM.SimpleKCM {
                 wrapMode: Text.WordWrap
                 font: Kirigami.Theme.smallFont
                 opacity: 0.7
-                text: i18n("Automatic uses Gaming while a game runs, Power saving on the power-saver profile, Throughput once the screen has been locked for 30 seconds, and Desktop otherwise. A pinned choice wins, in this order: while a game runs, the power profile, the mode. If scx_devbox is stopped by hand, scdr leaves it stopped until its choice changes.")
+                text: i18n("Automatic uses Gaming while a game runs, Power saving on the power-saver profile, Throughput once the screen has been locked for 30 seconds, and Desktop otherwise. A pinned choice wins, in this order: while a game runs, the power profile, the mode. If scx_uQ is stopped by hand, scdr leaves it stopped until its choice changes.")
             }
 
             Kirigami.Separator {
                 Kirigami.FormData.isSection: true
-                Kirigami.FormData.label: i18n("EEVDF (while scx_devbox doesn't run)")
+                Kirigami.FormData.label: i18n("EEVDF (while scx_uQ doesn't run)")
             }
             ChoiceCombo {
                 Kirigami.FormData.label: i18n("Preemption:")
@@ -200,10 +200,10 @@ KCM.SimpleKCM {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             opacity: 0.8
-            text: page.devbox.description || ""
+            text: page.uq.description || ""
         }
         Repeater {
-            model: page.devbox.modes || []
+            model: page.uq.modes || []
             delegate: Kirigami.AbstractCard {
                 id: card
                 required property var modelData
@@ -226,7 +226,7 @@ KCM.SimpleKCM {
                     QQC2.Button {
                         text: i18n("Try")
                         icon.name: "media-playback-start"
-                        enabled: page.devbox.installed === true && page.devbox.supported === true
+                        enabled: page.uq.installed === true && page.uq.supported === true
                         onClicked: page.store.call("TryScheduler", [page.modeValue(card.modelData.name)], () => page.store.load())
                         QQC2.ToolTip.text: i18n("Run it now without saving; stop the trial to go back")
                         QQC2.ToolTip.visible: hovered

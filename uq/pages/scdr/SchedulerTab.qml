@@ -1,4 +1,4 @@
-// Scheduler: scdr's own scheduler (scx_devbox) and its mode, the modes with trials, and the kernel's own knobs.
+// Scheduler: scdr's own scheduler (scx_uQ) and its mode, the modes with trials, and the kernel's own knobs.
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
@@ -16,7 +16,7 @@ SettingsTab {
     SettingsCard {
         title: "CPU scheduler"
         iconName: "cpu"
-        help: "scdr runs its own scheduler, scx_devbox, and switches its mode on the fly."
+        help: "scdr runs its own scheduler, scx_uQ, and switches its mode on the fly."
         visible: tab.host.ready && tab.host.settings !== null
         Layout.fillWidth: true
 
@@ -40,7 +40,7 @@ SettingsTab {
     SettingsCard {
         title: "Kernel scheduler"
         iconName: "applications-system"
-        help: "Used while scx_devbox doesn't run."
+        help: "Used while scx_uQ doesn't run."
         visible: tab.host.ready && tab.host.settings !== null
         Layout.fillWidth: true
 

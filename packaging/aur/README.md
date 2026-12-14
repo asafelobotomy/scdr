@@ -3,11 +3,11 @@
 - `scdr-git/` builds the latest `main` from GitHub.
 - `scdr/` builds a tagged release (`v$pkgver` on GitHub).
 
-Both are split packages that also build scx-devbox (`scx-devbox` from `scdr`,
-`scx-devbox-git` from `scdr-git`), the sched_ext scheduler in `scx_devbox/`;
-it needs a sched_ext kernel to build. Copy `scx-devbox.install` along with
-`scdr.install` when publishing. bindle's `scdr-devbox` module installs
-`scx-devbox`, so it needs the next release of `scdr` on the AUR.
+Both are split packages that also build scx-uq (`scx-uq` from `scdr`,
+`scx-uq-git` from `scdr-git`), the sched_ext scheduler in `scx_uq/`;
+it needs a sched_ext kernel to build. Copy `scx-uq.install` along with
+`scdr.install` when publishing. bindle's `scdr-uq` module installs
+`scx-uq`, so it needs the next release of `scdr` on the AUR.
 
 Both install through `packaging/install.sh` from the source tree, the same as
 the local `packaging/arch/PKGBUILD`.
@@ -27,7 +27,7 @@ the local `packaging/arch/PKGBUILD`.
 
    ```sh
    git clone ssh://aur@aur.archlinux.org/scdr-git.git ~/aur/scdr-git
-   cp packaging/aur/scdr-git/{PKGBUILD,.SRCINFO,scdr.install,scx-devbox.install} ~/aur/scdr-git/
+   cp packaging/aur/scdr-git/{PKGBUILD,.SRCINFO,scdr.install,scx-uq.install} ~/aur/scdr-git/
    cd ~/aur/scdr-git && git add -A && git commit -m "Initial upload" && git push
    ```
 

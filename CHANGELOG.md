@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## 0.10.0 — 2026-12-14
+
+- **scx_devbox is now scx_uQ**: command and unit `scx_uq`, package `scx-uq` (and `scx-uq-bin`), config value `uq` / `uq:<mode>`, files `/run/scdr/uq-hints` and `/run/scx_uq/`. The upgrade replaces `scx-devbox`; `devbox` and `devbox:<mode>` in a config still work, and scdr replaces a scx_devbox still running from before the upgrade (the new unit conflicts with the old one).
+- **Real-time tasks no longer hold up queued work.** When a real-time or deadline task (PipeWire's audio threads, migration threads) takes a CPU, the tasks already queued on that CPU go back to the shared queues for another CPU (kernel 6.19+). Checked in a VM on 7.3.8 with real-time spinners on every CPU under full load: about 1,000 hand-backs in 6 s and the scheduler stayed loaded.
+- An interactive wakeup now preempts the batch task that has run longest, not always the one on the lowest-numbered CPU, so one build job isn't preempted over and over while the others never are.
+- The loader refuses a zero batch slice or batch wait (a zero wait served builds ahead of every interactive task) and machines with more than 512 possible CPUs (per-CPU state would have been shared between two CPUs), and rejects any `..` in a hint's cgroup path.
+
 ## 0.9.0 — 2026-12-13
 
 - **scdr runs only its own scheduler, scx_devbox, and switches its mode on its own.** scx_loader and the third-party sched_ext schedulers (lavd, bpfland, rusty and the rest) are gone, and so is the installer for them (`scdrctl schedulers`). scx_devbox has five modes (desktop, gaming, throughput, powersave, lowlatency) that change a few of its tunables while it runs: no reload, no trip through the kernel's bypass mode, and every task keeps what the scheduler learnt about it. In the automatic mode (the default) scdr picks gaming while a GameMode game runs, powersave on the power-saver profile, throughput once every screen has been locked for 30 s, and desktop otherwise; you can pin a mode by default, while gaming or per power profile. Checked on Arch's 7.3.8 kernel in a VM: 1,000 mode switches under full load and the scheduler stayed loaded.

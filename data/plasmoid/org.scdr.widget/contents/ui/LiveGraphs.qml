@@ -19,8 +19,8 @@ ColumnLayout {
     // Bumped by the owner after each change, so the charts redraw.
     property int revision: 0
     property int length: 180
-    // Whether scx_devbox samples have arrived (its two graphs need them).
-    property bool devbox: false
+    // Whether scx_uq samples have arrived (its two graphs need them).
+    property bool uq: false
 
     spacing: Kirigami.Units.smallSpacing
 
@@ -60,11 +60,11 @@ ColumnLayout {
 
     // 1. Focused app: queued-to-running wait, worst and average per second.
     Caption {
-        visible: graphs.devbox
+        visible: graphs.uq
         text: i18nc("@title graph", "Focused app: time waiting to run")
     }
     Item {
-        visible: graphs.devbox
+        visible: graphs.uq
         Layout.fillWidth: true
         Layout.preferredHeight: Kirigami.Units.gridUnit * 3
         Charts.LineChart {
@@ -103,7 +103,7 @@ ColumnLayout {
         }
     }
     ChartsControls.Legend {
-        visible: graphs.devbox
+        visible: graphs.uq
         Layout.fillWidth: true
         model: graphs.legend([i18nc("@label", "Worst"), i18nc("@label", "Average")],
                              waitChart.colorSource.array,
@@ -113,13 +113,13 @@ ColumnLayout {
 
     // 2. What the scheduler does with the work it gets, per second.
     Caption {
-        visible: graphs.devbox
+        visible: graphs.uq
         Layout.topMargin: Kirigami.Units.smallSpacing
         text: i18nc("@title graph", "Tasks scheduled per second (%1 preempted)", graphs.last("preempt"))
     }
     Charts.LineChart {
         id: schedChart
-        visible: graphs.devbox
+        visible: graphs.uq
         Layout.fillWidth: true
         Layout.preferredHeight: Kirigami.Units.gridUnit * 3
         smooth: true
@@ -141,7 +141,7 @@ ColumnLayout {
         }
     }
     ChartsControls.Legend {
-        visible: graphs.devbox
+        visible: graphs.uq
         Layout.fillWidth: true
         model: graphs.legend(schedChart.nameSource.array, schedChart.colorSource.array,
                              [graphs.last("interactive"), graphs.last("batch"), graphs.last("damped")]
@@ -151,7 +151,7 @@ ColumnLayout {
     // 3. Pressure (PSI some avg10) and the CPU frequency target, in %.
     Caption {
         Layout.topMargin: Kirigami.Units.smallSpacing
-        text: graphs.devbox ? i18nc("@title graph", "Pressure and CPU frequency target, %")
+        text: graphs.uq ? i18nc("@title graph", "Pressure and CPU frequency target, %")
                             : i18nc("@title graph", "Pressure, %")
     }
     Charts.LineChart {
@@ -163,7 +163,7 @@ ColumnLayout {
         lineWidth: 1
         xRange { from: 0; to: graphs.length - 1; automatic: false }
         yRange { from: 0; to: 100; automatic: false }
-        valueSources: graphs.devbox ? [cpuSource, memSource, ioSource, perfSource]
+        valueSources: graphs.uq ? [cpuSource, memSource, ioSource, perfSource]
                                     : [cpuSource, memSource, ioSource]
         colorSource: Charts.ArraySource {
             array: [Kirigami.Theme.highlightColor, Kirigami.Theme.negativeTextColor,
@@ -180,7 +180,7 @@ ColumnLayout {
     }
     ChartsControls.Legend {
         Layout.fillWidth: true
-        model: graphs.legend(pressureChart.nameSource.array.slice(0, graphs.devbox ? 4 : 3),
+        model: graphs.legend(pressureChart.nameSource.array.slice(0, graphs.uq ? 4 : 3),
                              pressureChart.colorSource.array,
                              [graphs.last("cpu"), graphs.last("memory"), graphs.last("io"), graphs.last("perf")]
                                  .map(v => i18nc("@info percent", "%1%", Math.round(v))))

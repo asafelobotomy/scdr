@@ -54,17 +54,17 @@ function trialText(trial) {
     return "Trying " + trial.trying + " (was " + trial.was + "). It isn't saved; stop the trial to go back.";
 }
 
-// What runs now, in a line: "scx_devbox, Gaming", "Kernel default", or why scx_devbox can't run.
+// What runs now, in a line: "scx_uQ, Gaming", "Kernel default", or why scx_uQ can't run.
 function runningText(settings) {
     if (!settings || settings.currentScheduler === "")
         return "";
     var now = settings.currentScheduler + (settings.currentMode !== "" ? ", " + settings.currentMode : "");
     var why = "";
     if (settings.currentScheduler === "Kernel default" && settings.schedExt) {
-        if (!settings.devbox.supported)
-            why = " This kernel can't run scx_devbox (linux-zen and linux-cachyos can).";
-        else if (!settings.devbox.installed)
-            why = " scx_devbox isn't installed: install the scx-devbox package.";
+        if (!settings.uq.supported)
+            why = " This kernel can't run scx_uQ (Arch's linux, linux-zen and linux-cachyos can).";
+        else if (!settings.uq.installed)
+            why = " scx_uQ isn't installed: install the scx-uq package.";
     }
     return "Running now: " + now + "." + why;
 }

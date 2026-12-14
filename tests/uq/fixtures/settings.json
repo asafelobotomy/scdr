@@ -3,9 +3,9 @@
   "layer": {
     "sched_ext": {
       "enable": true,
-      "default": "devbox",
+      "default": "uq",
       "power": {
-        "performance": "devbox:throughput"
+        "performance": "uq:throughput"
       }
     },
     "rule": [
@@ -61,8 +61,8 @@
     },
     "sched_ext": {
       "enable": true,
-      "default": "devbox",
-      "gaming": "devbox:gaming"
+      "default": "uq",
+      "gaming": "uq:gaming"
     },
     "eevdf": {
       "preempt": "full",
@@ -84,7 +84,7 @@
     ]
   },
   "scheduler": {
-    "name": "devbox",
+    "name": "uq",
     "installed": true,
     "supported": true,
     "description": "scdr's own scheduler: the focused app and short tasks first, builds and indexers wait, and it follows what scdr knows about each program. Its mode changes on the fly.",
@@ -121,7 +121,7 @@
       }
     ]
   },
-  "current_scheduler": "devbox:gaming",
+  "current_scheduler": "uq:gaming",
   "current_mode": "gaming",
   "trial": null,
   "modes": [

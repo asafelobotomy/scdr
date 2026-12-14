@@ -53,7 +53,7 @@ ColumnLayout {
     }
     SwitchRow {
         objectName: "scheduler-enable"
-        label: "Run scdr's own scheduler (scx_devbox)"
+        label: "Run scdr's own scheduler (scx_uQ)"
         iconName: "cpu"
         value: section.s !== null && section.s.schedExt
         enabled: section.host.busy === ""
@@ -89,7 +89,7 @@ ColumnLayout {
         }
     }
     UqLabel {
-        text: "Automatic uses Gaming while a game runs, Power saving on the power-saver profile, Throughput once the screen has been locked for 30 seconds, and Desktop otherwise. A pinned choice wins, in this order: while a game runs, the power profile, the mode. If scx_devbox is stopped by hand, scdr leaves it stopped until its choice changes."
+        text: "Automatic uses Gaming while a game runs, Power saving on the power-saver profile, Throughput once the screen has been locked for 30 seconds, and Desktop otherwise. A pinned choice wins, in this order: while a game runs, the power profile, the mode. If scx_uQ is stopped by hand, scdr leaves it stopped until its choice changes."
         color: section.host.mutedColor
         wrapMode: Text.Wrap
         Layout.fillWidth: true

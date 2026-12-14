@@ -1,7 +1,7 @@
 //! System-wide scheduler policy: whether scdr's own sched_ext scheduler,
-//! scx_devbox, runs (from its systemd unit) and in which mode, and EEVDF's
+//! scx_uq, runs (from its systemd unit) and in which mode, and EEVDF's
 //! own knobs while it doesn't. A scheduler someone else loaded is left
-//! alone, and so is scx_devbox stopped by hand (or ejected by the kernel)
+//! alone, and so is scx_uq stopped by hand (or ejected by the kernel)
 //! until scdr's choice changes.
 
 use crate::config::policy::Mode;
@@ -11,7 +11,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-pub mod devbox;
+pub mod scx_uq;
 pub mod mode;
 
 pub use mode::Context;
@@ -24,7 +24,7 @@ pub static FORGET_OVERRIDE: AtomicBool = AtomicBool::new(false);
 /// trial ends.
 pub static TRIAL: Mutex<Option<SchedChoice>> = Mutex::new(None);
 
-/// How long after a failed start scdr tries scx_devbox again.
+/// How long after a failed start scdr tries scx_uq again.
 const RETRY: Duration = Duration::from_secs(60);
 
 const BASE_SLICE: &str = "/sys/kernel/debug/sched/base_slice_ns";
@@ -34,7 +34,7 @@ const PREEMPT: &str = "/sys/kernel/debug/sched/preempt";
 pub struct Policy {
     /// What scdr last brought about (or found already so).
     applied: Option<SchedChoice>,
-    /// Our choice at the moment scx_devbox went away without us.
+    /// Our choice at the moment scx_uq went away without us.
     overridden: Option<SchedChoice>,
     failed_at: Option<Instant>,
     auto: mode::Auto,
@@ -46,7 +46,7 @@ pub struct Policy {
 #[derive(Debug, Default)]
 pub struct Outcome {
     pub report: Vec<String>,
-    /// The mode to send scx_devbox while it runs (None: leave it at its own).
+    /// The mode to send scx_uq while it runs (None: leave it at its own).
     pub mode: Option<Mode>,
 }
 
@@ -74,16 +74,16 @@ impl Policy {
             }
             (None, Some(_)) => out.report.push("sched_ext: unknown (no system bus; scheduler left as it is)".into()),
         }
-        // Whoever started it, a running scx_devbox gets a mode: the one
+        // Whoever started it, a running scx_uq gets a mode: the one
         // chosen, or the automatic one.
-        if devbox::running() {
+        if scx_uq::running() {
             let pinned = want.and_then(SchedChoice::mode).filter(|m| *m != Mode::Auto);
             let (m, why) = match pinned {
                 Some(m) => (m, "chosen"),
                 None => self.auto.pick(ctx, Instant::now()),
             };
             out.mode = Some(m);
-            out.report.push(format!("devbox mode: {m} ({why})"));
+            out.report.push(format!("scx_uq mode: {m} ({why})"));
         }
         // EEVDF knobs only matter while no sched_ext scheduler runs.
         let ext_running = crate::system::sched_ext().is_some_and(|s| s.is_active());
@@ -100,56 +100,64 @@ impl Policy {
         if let Some(line) = external_scheduler() {
             return line;
         }
-        let running = devbox::running();
-        let want_devbox = want != SchedChoice::Eevdf;
-        // scx_devbox went away without us (systemctl stop, or the kernel
+        let want_uq = want != SchedChoice::Eevdf;
+        // scx_uq under its old name, left running by the upgrade: starting scx_uq.service
+        // replaces it (the units conflict); for EEVDF, stop it.
+        if !want_uq && kernel.as_ref().is_some_and(scx_uq::is_old_name) {
+            return match scx_uq::stop_old(bus).await {
+                Ok(()) => "sched_ext: eevdf (stopped scx_devbox, scx_uq's old name)".into(),
+                Err(e) => format!("sched_ext: scx_devbox (can't stop it: {e})"),
+            };
+        }
+        let running = scx_uq::running();
+        // scx_uq went away without us (systemctl stop, or the kernel
         // ejected it and its unit gave up): leave it until the choice changes.
-        if self.applied.is_some_and(|a| a != SchedChoice::Eevdf) && want_devbox && !running && !trial {
-            tracing::info!("sched_ext: scx_devbox stopped without scdr; leaving EEVDF until scdr's choice changes");
+        if self.applied.is_some_and(|a| a != SchedChoice::Eevdf) && want_uq && !running && !trial {
+            tracing::info!("sched_ext: scx_uq stopped without scdr; leaving EEVDF until scdr's choice changes");
             self.overridden = Some(want);
             self.applied = None;
         }
         if self.overridden == Some(want) && !trial {
-            return format!("sched_ext: eevdf (scx_devbox stopped outside scdr; scdr would run {want})");
+            return format!("sched_ext: eevdf (scx_uq stopped outside scdr; scdr would run {want})");
         }
         self.overridden = None;
         let label = if trial { "trial" } else { "by scdr" };
-        if want_devbox == running {
+        if want_uq == running {
             self.applied = Some(want);
             self.failed_at = None;
-            return format!("sched_ext: {} ({label})", if running { "devbox" } else { "eevdf" });
+            return format!("sched_ext: {} ({label})", if running { "scx_uq" } else { "eevdf" });
         }
-        if want_devbox && !devbox::installed() {
-            return "sched_ext: eevdf (scx_devbox isn't installed; install scx-devbox)".into();
+        if want_uq && !scx_uq::installed() {
+            return "sched_ext: eevdf (scx_uq isn't installed; install scx-uq)".into();
         }
         if self.failed_at.is_some_and(|t| t.elapsed() < RETRY) {
-            return "sched_ext: eevdf (scx_devbox didn't start; trying again in a minute)".into();
+            return "sched_ext: eevdf (scx_uq didn't start; trying again in a minute)".into();
         }
-        let result = if want_devbox { devbox::start(bus).await } else { devbox::stop(bus).await };
+        let result = if want_uq { scx_uq::start(bus).await } else { scx_uq::stop(bus).await };
         match result {
             Ok(()) => {
-                tracing::info!("sched_ext: {} -> {}", if running { "devbox" } else { "eevdf" }, if want_devbox { "devbox" } else { "eevdf" });
+                tracing::info!("sched_ext: {} -> {}", if running { "scx_uq" } else { "eevdf" }, if want_uq { "scx_uq" } else { "eevdf" });
                 self.applied = Some(want);
                 self.failed_at = None;
-                format!("sched_ext: {} ({label})", if want_devbox { "devbox" } else { "eevdf" })
+                format!("sched_ext: {} ({label})", if want_uq { "scx_uq" } else { "eevdf" })
             }
             Err(e) => {
                 tracing::warn!("[SCDR-002] sched_ext: can't switch to {want}: {e}");
                 self.failed_at = Some(Instant::now());
-                format!("sched_ext: {} (switch to {want} failed: {e})", if running { "devbox" } else { "eevdf" })
+                format!("sched_ext: {} (switch to {want} failed: {e})", if running { "scx_uq" } else { "eevdf" })
             }
         }
     }
 
-    /// Stops scx_devbox if scdr's choice ran it.
+    /// Stops scx_uq if scdr's choice ran it.
     async fn restore_scx(&mut self, bus: &zbus::Connection) {
         let Some(applied) = self.applied.take() else {
             return;
         };
-        if applied != SchedChoice::Eevdf && devbox::running() {
-            match devbox::stop(bus).await {
-                Ok(()) => tracing::info!("sched_ext: stopped scx_devbox"),
-                Err(e) => tracing::warn!("[SCDR-003] sched_ext: can't stop scx_devbox: {e}"),
+        if applied != SchedChoice::Eevdf && scx_uq::running() {
+            match scx_uq::stop(bus).await {
+                Ok(()) => tracing::info!("sched_ext: stopped scx_uq"),
+                Err(e) => tracing::warn!("[SCDR-003] sched_ext: can't stop scx_uq: {e}"),
             }
         }
     }
@@ -194,7 +202,7 @@ impl Policy {
     }
 
     /// Puts back what scdr changed: EEVDF's knobs, and with `scheduler`
-    /// (pausing) stops the scx_devbox it ran. On shutdown scx_devbox is left
+    /// (pausing) stops the scx_uq it ran. On shutdown scx_uq is left
     /// running: restarting scdrd (an upgrade) shouldn't send every task
     /// through the kernel's bypass mode twice.
     pub async fn restore(&mut self, bus: Option<&zbus::Connection>, scheduler: bool) {
@@ -210,24 +218,24 @@ impl Policy {
     }
 }
 
-/// The scheduler running now: scx_devbox in some mode, or EEVDF.
+/// The scheduler running now: scx_uq in some mode, or EEVDF.
 pub fn current_scheduler() -> SchedChoice {
-    if devbox::running() { SchedChoice::Devbox(Mode::Auto) } else { SchedChoice::Eevdf }
+    if scx_uq::running() { SchedChoice::Uq(Mode::Auto) } else { SchedChoice::Eevdf }
 }
 
-/// Starts or stops scx_devbox for a trial.
+/// Starts or stops scx_uq for a trial.
 pub async fn switch_scheduler(bus: &zbus::Connection, to: &SchedChoice) -> zbus::Result<()> {
     if let Some(line) = external_scheduler() {
         return Err(zbus::Error::Failure(line));
     }
-    match (to, devbox::running()) {
-        (SchedChoice::Eevdf, true) => devbox::stop(bus).await,
-        (SchedChoice::Devbox(_), false) => devbox::start(bus).await,
+    match (to, scx_uq::running()) {
+        (SchedChoice::Eevdf, true) => scx_uq::stop(bus).await,
+        (SchedChoice::Uq(_), false) => scx_uq::start(bus).await,
         _ => Ok(()),
     }
 }
 
-/// Status line for a sched_ext scheduler other than scx_devbox, which scdr
+/// Status line for a sched_ext scheduler other than scx_uq, which scdr
 /// leaves alone.
 fn external_scheduler() -> Option<String> {
     external_line(crate::system::sched_ext().as_ref())
@@ -235,7 +243,7 @@ fn external_scheduler() -> Option<String> {
 
 fn external_line(kernel: Option<&crate::system::SchedExt>) -> Option<String> {
     let kernel = kernel.filter(|k| k.is_active())?;
-    if devbox::is_devbox(kernel) {
+    if scx_uq::is_uq(kernel) || scx_uq::is_old_name(kernel) {
         return None;
     }
     let name = kernel.ops.as_deref().unwrap_or("unknown");
@@ -291,7 +299,7 @@ mod tests {
             super::external_line(Some(&lavd)).as_deref(),
             Some("sched_ext: lavd_1.1.0_x86_64 (started outside scdr; left alone)")
         );
-        assert_eq!(super::external_line(Some(&ext("enabled", Some("devbox")))), None);
+        assert_eq!(super::external_line(Some(&ext("enabled", Some("uq")))), None);
         assert_eq!(super::external_line(Some(&ext("disabled", None))), None);
         assert_eq!(super::external_line(None), None);
     }

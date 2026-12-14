@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0 */
 /*
- * cgroup CPU weights (systemd CPUWeight= / cpu.weight) for devbox.bpf.c.
+ * cgroup CPU weights (systemd CPUWeight= / cpu.weight) for uq.bpf.c.
  *
  * Under sched_ext the kernel hands cgroup weights to the scheduler instead of
  * applying them. Each cgroup stores a flattened factor, the product of
@@ -14,8 +14,8 @@
  * also treated as absolute (relative to the default 100) rather than
  * relative to siblings. scdr sets weights on leaf-ish units, so both are fine.
  */
-#ifndef __DEVBOX_CGROUP_H
-#define __DEVBOX_CGROUP_H
+#ifndef __UQ_CGROUP_H
+#define __UQ_CGROUP_H
 
 #define CGW_SHIFT	10
 #define CGW_ONE		(1U << CGW_SHIFT)
@@ -104,20 +104,20 @@ static __always_inline void cgrp_set_factor(struct cgroup *cgrp, u32 weight)
 	c->factor = cgw_clamp((u64)parent * weight / 100);
 }
 
-s32 BPF_STRUCT_OPS(devbox_cgroup_init, struct cgroup *cgrp,
+s32 BPF_STRUCT_OPS(uq_cgroup_init, struct cgroup *cgrp,
 		   struct scx_cgroup_init_args *args)
 {
 	cgrp_set_factor(cgrp, args->weight);
 	return 0;
 }
 
-void BPF_STRUCT_OPS(devbox_cgroup_set_weight, struct cgroup *cgrp, u32 weight)
+void BPF_STRUCT_OPS(uq_cgroup_set_weight, struct cgroup *cgrp, u32 weight)
 {
 	cgrp_set_factor(cgrp, weight);
 	__sync_fetch_and_add(&cgw_gen, 1);
 }
 
-void BPF_STRUCT_OPS(devbox_cgroup_move, struct task_struct *p,
+void BPF_STRUCT_OPS(uq_cgroup_move, struct task_struct *p,
 		    struct cgroup *from, struct cgroup *to)
 {
 	struct task_ctx *tctx = lookup_tctx(p);

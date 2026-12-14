@@ -21,7 +21,7 @@ PlasmoidItem {
     readonly property string objectPath: "/org/scdr/Daemon1"
     readonly property bool running: watcher.registered
     readonly property var scdr: running && propsLoader.item ? parse(propsLoader.item.properties.State) : null
-    // The live numbers (pressure, scx_devbox samples), signalled apart from
+    // The live numbers (pressure, scx_uq samples), signalled apart from
     // State; scdrd before Samples kept them in State.
     readonly property var samples: running && propsLoader.item ? parse(propsLoader.item.properties.Samples) : null
     readonly property var live: samples || scdr
@@ -36,8 +36,8 @@ PlasmoidItem {
     property var history: emptyHistory()
     property int historyRevision: 0
     property real lastSeq: 0
-    property bool devboxSeen: false
-    // When the last scx_devbox sample arrived (ms); without samples the
+    property bool uqSeen: false
+    // When the last scx_uq sample arrived (ms); without samples the
     // timer below keeps time instead.
     property real lastSampleAt: 0
 
@@ -57,11 +57,11 @@ PlasmoidItem {
         }
     }
 
-    // Each State update carries scdrd's last few scx_devbox samples (one a
+    // Each State update carries scdrd's last few scx_uq samples (one a
     // second; those already recorded are skipped by sequence number), and
     // the current pressure.
     function record(state) {
-        let samples = state.devbox || [];
+        let samples = state.uq || [];
         // The loader restarted: its sequence starts again.
         if (samples.length && samples[samples.length - 1].seq < lastSeq) {
             lastSeq = 0;
@@ -80,7 +80,7 @@ PlasmoidItem {
         if (!samples.length) {
             return;
         }
-        devboxSeen = true;
+        uqSeen = true;
         lastSampleAt = Date.now();
         // Pressure once per sample, so all graphs share one time scale.
         for (let i = 0; i < samples.length; i++) {
@@ -95,9 +95,9 @@ PlasmoidItem {
         push("io", state.io_pressure);
     }
 
-    // No devbox samples (it isn't running): State only changes when a
+    // No uq samples (it isn't running): State only changes when a
     // value does, so record pressure on a clock, one point a second, and
-    // keep devbox's graphs moving with zeros.
+    // keep uq's graphs moving with zeros.
     Timer {
         interval: 1000
         repeat: true
@@ -310,7 +310,7 @@ PlasmoidItem {
                 hist: root.history
                 revision: root.historyRevision
                 length: root.historyLength
-                devbox: root.devboxSeen
+                uq: root.uqSeen
             }
 
             Kirigami.Heading { level: 5; text: i18n("Boosted now"); Layout.topMargin: Kirigami.Units.smallSpacing }

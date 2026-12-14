@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
- * scx_devbox: a sched_ext scheduler for low-end machines doing code
- * development with LLM agent apps (Claude Desktop, Claude Code, ...).
- *
- * The workload it is shaped for:
+ * scx_uQ: uQ's sched_ext scheduler, run by scdr, which switches its mode
+ * (modes.h) and tells it which app has the focus (uq.focus.h). Shaped for
+ * a desktop doing development work, low-end machines included:
  *   - a compositor and a few Electron/Chromium processes that must stay
  *     responsive while you read and type;
  *   - an agent that fires off many short tool processes (git, rg, sh, node,
@@ -24,19 +23,21 @@
  *   - scdr's per-profile slice_us (sched_attr custom slice) is honoured as
  *     the task's time slice and marks it latency-sensitive.
  *   - cgroup cpu.weight is honoured: a task is charged vruntime at its nice
- *     weight times its cgroup's flattened weight (devbox.cgroup.h).
- *   - An interactive wakeup with no idle CPU preempts a batch task that has
- *     run at least batch_min_run_ns. Idle CPUs: kernel default pick.
+ *     weight times its cgroup's flattened weight (uq.cgroup.h).
+ *   - An interactive wakeup with no idle CPU preempts the batch task that
+ *     has run longest (at least batch_min_run_ns). Idle CPUs: kernel
+ *     default pick.
+ *   - When a real-time task takes a CPU, its queued tasks go elsewhere.
  */
 #include "vmlinux.h"
 #include <bpf/bpf_helpers.h>
 #include <bpf/bpf_tracing.h>
 #include <bpf/bpf_core_read.h>
-#include "devbox.h"
-#include "devbox.bpf.h"
-#include "devbox.cgroup.h"
-#include "devbox.perf.h"
-#include "devbox.focus.h"
+#include "uq.h"
+#include "uq.bpf.h"
+#include "uq.cgroup.h"
+#include "uq.perf.h"
+#include "uq.focus.h"
 
 char _license[] SEC("license") = "GPL";
 
@@ -86,7 +87,7 @@ static u64 task_slice(struct task_struct *p, bool batch)
 	return max64(s, tune.slice_min_ns);
 }
 
-s32 BPF_STRUCT_OPS(devbox_select_cpu, struct task_struct *p, s32 prev_cpu,
+s32 BPF_STRUCT_OPS(uq_select_cpu, struct task_struct *p, s32 prev_cpu,
 		   u64 wake_flags)
 {
 	struct task_ctx *tctx;
@@ -117,7 +118,7 @@ s32 BPF_STRUCT_OPS(devbox_select_cpu, struct task_struct *p, s32 prev_cpu,
 	return cpu;
 }
 
-void BPF_STRUCT_OPS(devbox_enqueue, struct task_struct *p, u64 enq_flags)
+void BPF_STRUCT_OPS(uq_enqueue, struct task_struct *p, u64 enq_flags)
 {
 	struct task_ctx *tctx;
 	u64 vruntime, clock, deadline;
@@ -128,9 +129,13 @@ void BPF_STRUCT_OPS(devbox_enqueue, struct task_struct *p, u64 enq_flags)
 
 	/*
 	 * Per-CPU kthreads (kworkers, ksoftirqd, ...) can only run here and
-	 * usually unblock someone else: run them next on their CPU.
+	 * usually unblock someone else: run them next on their CPU. Not when
+	 * uq_rt_switch handed one back: put straight back on the local queue,
+	 * it would be handed back on every real-time switch until the kernel
+	 * unloads us ("reenqueue limit"). Queued as usual, it waits for its CPU.
 	 */
-	if ((p->flags & PF_KTHREAD) && p->nr_cpus_allowed == 1) {
+	if ((p->flags & PF_KTHREAD) && p->nr_cpus_allowed == 1 &&
+	    !(enq_flags & SCX_ENQ_REENQ)) {
 		scx_bpf_dsq_insert(p, SCX_DSQ_LOCAL, tune.slice_ns, enq_flags);
 		stat_inc(DST_KTHREAD);
 		return;
@@ -203,7 +208,7 @@ void BPF_STRUCT_OPS(devbox_enqueue, struct task_struct *p, u64 enq_flags)
 	}
 }
 
-void BPF_STRUCT_OPS(devbox_dispatch, s32 cpu, struct task_struct *prev)
+void BPF_STRUCT_OPS(uq_dispatch, s32 cpu, struct task_struct *prev)
 {
 	u64 now = bpf_ktime_get_ns();
 	u32 idx = CPU_IDX(cpu);
@@ -237,7 +242,7 @@ void BPF_STRUCT_OPS(devbox_dispatch, s32 cpu, struct task_struct *prev)
 	}
 }
 
-void BPF_STRUCT_OPS(devbox_running, struct task_struct *p)
+void BPF_STRUCT_OPS(uq_running, struct task_struct *p)
 {
 	struct task_ctx *tctx = lookup_tctx(p);
 	u32 idx = CPU_IDX(scx_bpf_task_cpu(p));
@@ -266,7 +271,7 @@ void BPF_STRUCT_OPS(devbox_running, struct task_struct *p)
 	}
 }
 
-void BPF_STRUCT_OPS(devbox_stopping, struct task_struct *p, bool runnable)
+void BPF_STRUCT_OPS(uq_stopping, struct task_struct *p, bool runnable)
 {
 	struct task_ctx *tctx = lookup_tctx(p);
 	u64 used;
@@ -286,7 +291,7 @@ void BPF_STRUCT_OPS(devbox_stopping, struct task_struct *p, bool runnable)
 		tctx->avg_burst = (tctx->avg_burst * 3 + tctx->burst) / 4;
 }
 
-void BPF_STRUCT_OPS(devbox_quiescent, struct task_struct *p, u64 deq_flags)
+void BPF_STRUCT_OPS(uq_quiescent, struct task_struct *p, u64 deq_flags)
 {
 	struct task_ctx *tctx = lookup_tctx(p);
 
@@ -297,7 +302,7 @@ void BPF_STRUCT_OPS(devbox_quiescent, struct task_struct *p, u64 deq_flags)
 	tctx->burst = 0;
 }
 
-void BPF_STRUCT_OPS(devbox_enable, struct task_struct *p)
+void BPF_STRUCT_OPS(uq_enable, struct task_struct *p)
 {
 	struct task_ctx *tctx = lookup_tctx(p);
 
@@ -305,7 +310,7 @@ void BPF_STRUCT_OPS(devbox_enable, struct task_struct *p)
 		tctx->vruntime = vtime_now[INTERACTIVE_DSQ];
 }
 
-s32 BPF_STRUCT_OPS(devbox_init_task, struct task_struct *p,
+s32 BPF_STRUCT_OPS(uq_init_task, struct task_struct *p,
 		   struct scx_init_task_args *args)
 {
 	struct task_ctx *tctx;
@@ -323,17 +328,17 @@ s32 BPF_STRUCT_OPS(devbox_init_task, struct task_struct *p,
  * Implementing these keeps the scheduler loaded across CPU hotplug (suspend,
  * SMT toggles); without them the kernel unloads it on the first event.
  */
-void BPF_STRUCT_OPS(devbox_cpu_online, s32 cpu)
+void BPF_STRUCT_OPS(uq_cpu_online, s32 cpu)
 {
 	cpu_batch_since[CPU_IDX(cpu)] = 0;
 }
 
-void BPF_STRUCT_OPS(devbox_cpu_offline, s32 cpu)
+void BPF_STRUCT_OPS(uq_cpu_offline, s32 cpu)
 {
 	cpu_batch_since[CPU_IDX(cpu)] = 0;
 }
 
-s32 BPF_STRUCT_OPS_SLEEPABLE(devbox_init)
+s32 BPF_STRUCT_OPS_SLEEPABLE(uq_init)
 {
 	s32 ret;
 
@@ -343,7 +348,7 @@ s32 BPF_STRUCT_OPS_SLEEPABLE(devbox_init)
 	return scx_bpf_create_dsq(BATCH_DSQ, -1);
 }
 
-void BPF_STRUCT_OPS(devbox_exit, struct scx_exit_info *ei)
+void BPF_STRUCT_OPS(uq_exit, struct scx_exit_info *ei)
 {
 	bpf_probe_read_kernel_str(exit_reason, sizeof(exit_reason), ei->reason);
 	bpf_probe_read_kernel_str(exit_msg, sizeof(exit_msg), ei->msg);
@@ -351,7 +356,7 @@ void BPF_STRUCT_OPS(devbox_exit, struct scx_exit_info *ei)
 	exit_kind = ei->kind;
 }
 
-void BPF_STRUCT_OPS(devbox_tick, struct task_struct *p)
+void BPF_STRUCT_OPS(uq_tick, struct task_struct *p)
 {
 	struct task_ctx *tctx = lookup_tctx(p);
 	bool hinted = has_latency_hint(p) ||
@@ -360,24 +365,60 @@ void BPF_STRUCT_OPS(devbox_tick, struct task_struct *p)
 	perf_tick(scx_bpf_task_cpu(p), hinted, bpf_ktime_get_ns());
 }
 
+/*
+ * A real-time or deadline task (PipeWire's audio threads through rtkit, the
+ * kernel's migration threads) just took this CPU. Tasks already dispatched
+ * to its local queue would wait behind it however long it runs; send them
+ * back through enqueue so an idle or batch CPU picks them up. Kernels from
+ * 6.19 let any program do this; the old way, ops.cpu_release, is deprecated
+ * and misses events. Elsewhere the program does nothing, and the loader
+ * drops it if this kernel refuses it.
+ *
+ * The kernel's kfunc is scx_bpf_reenqueue_local___v2. libbpf drops one
+ * "___suffix" when it looks a name up, which would land on the old u32
+ * scx_bpf_reenqueue_local and fail its type check: hence ___compat (as in
+ * the kernel's own tools/sched_ext compat.bpf.h).
+ */
+void scx_bpf_reenqueue_local___v2___compat(void) __ksym __weak;
+
+#define SCHED_FIFO	1
+#define SCHED_RR	2
+#define SCHED_DEADLINE	6
+
+SEC("tp_btf/sched_switch")
+int BPF_PROG(uq_rt_switch, bool preempt, struct task_struct *prev,
+	     struct task_struct *next)
+{
+	u32 policy = next->policy;
+
+	if (policy != SCHED_FIFO && policy != SCHED_RR && policy != SCHED_DEADLINE)
+		return 0;
+	if (!bpf_ksym_exists(scx_bpf_reenqueue_local___v2___compat) ||
+	    !scx_bpf_dsq_nr_queued(SCX_DSQ_LOCAL))
+		return 0;
+	scx_bpf_reenqueue_local___v2___compat();
+	stat_inc(DST_RT_REENQ);
+	return 0;
+}
+
 SEC(".struct_ops.link")
-struct sched_ext_ops devbox_ops = {
-	.select_cpu	= (void *)devbox_select_cpu,
-	.enqueue	= (void *)devbox_enqueue,
-	.dispatch	= (void *)devbox_dispatch,
-	.running	= (void *)devbox_running,
-	.stopping	= (void *)devbox_stopping,
-	.tick		= (void *)devbox_tick,
-	.quiescent	= (void *)devbox_quiescent,
-	.enable		= (void *)devbox_enable,
-	.init_task	= (void *)devbox_init_task,
-	.cgroup_init	= (void *)devbox_cgroup_init,
-	.cgroup_set_weight = (void *)devbox_cgroup_set_weight,
-	.cgroup_move	= (void *)devbox_cgroup_move,
-	.cpu_online	= (void *)devbox_cpu_online,
-	.cpu_offline	= (void *)devbox_cpu_offline,
-	.init		= (void *)devbox_init,
-	.exit		= (void *)devbox_exit,
+struct sched_ext_ops uq_ops = {
+	.select_cpu	= (void *)uq_select_cpu,
+	.enqueue	= (void *)uq_enqueue,
+	.dispatch	= (void *)uq_dispatch,
+	.running	= (void *)uq_running,
+	.stopping	= (void *)uq_stopping,
+	.tick		= (void *)uq_tick,
+	.quiescent	= (void *)uq_quiescent,
+	.enable		= (void *)uq_enable,
+	.init_task	= (void *)uq_init_task,
+	.cgroup_init	= (void *)uq_cgroup_init,
+	.cgroup_set_weight = (void *)uq_cgroup_set_weight,
+	.cgroup_move	= (void *)uq_cgroup_move,
+	.cpu_online	= (void *)uq_cpu_online,
+	.cpu_offline	= (void *)uq_cpu_offline,
+	.init		= (void *)uq_init,
+	.exit		= (void *)uq_exit,
 	.timeout_ms	= 10000,
-	.name		= "devbox",
+	.name		= "uq",
 };

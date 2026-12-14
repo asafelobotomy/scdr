@@ -1,9 +1,11 @@
-# scx_devbox
+# scx_uQ
 
-A sched_ext scheduler for low-end machines (4c/8t laptops, tight RAM) used for
-code development with LLM agent apps such as Claude Desktop and Claude Code.
-It is designed to sit under [scdr](../README.md): scdr decides *what* each
-process is, and scx_devbox turns that into scheduling.
+uQ's sched_ext scheduler (binary and unit `scx_uq`, package `scx-uq`; called
+scx_devbox until scdr 0.9). It sits under [scdr](../README.md): scdr decides
+*what* each process is and which mode fits, and scx_uQ turns that into
+scheduling. It is shaped for a desktop doing development work, down to
+low-end machines (4c/8t laptops, tight RAM) running LLM agent apps such as
+Claude Desktop and Claude Code.
 
 Unlike the rest of scdr (MPL-2.0), this directory is GPL-2.0: the kernel only
 loads sched_ext schedulers with a GPL-compatible license.
@@ -25,27 +27,28 @@ loads sched_ext schedulers with a GPL-compatible license.
 | **Interactive DSQ** | Ordered by deadline = vruntime + expected burst, so tasks that run briefly and sleep go first. Slice 3 ms, shrinking toward 0.5 ms as the queue grows. |
 | **Batch DSQ** | Served only when the interactive DSQ is empty; 12 ms slices for cache-friendly throughput. A per-CPU starvation guard has each CPU serve it at least every 60 ms. |
 | **Two vtime clocks** | Interactive and batch tasks keep separate virtual clocks, so a nice-15 compiler racing ahead doesn't wipe out the interactive tasks' fairness history. |
-| **Batch preemption** | An interactive wakeup that finds no idle CPU preempts a CPU running a batch task, once that task has had ≥1 ms (no thrashing). |
+| **Batch preemption** | An interactive wakeup that finds no idle CPU preempts a CPU running a batch task, once that task has had ≥1 ms (no thrashing): its own last CPU if it is one, else the batch task that has run longest, so one build job isn't preempted over and over. |
+| **Real-time hand-back** | When a real-time or deadline task (PipeWire's audio threads, migration threads) takes a CPU, the tasks already queued on that CPU go back to the shared queues for another CPU (kernel 6.19+, a `sched_switch` tracepoint; dropped quietly where the kernel refuses it). Per-CPU kthreads handed back wait in the shared queue, so they can't loop into the kernel's reenqueue limit. |
 | **cgroup weights** | `cpu.weight` is honoured. Each cgroup keeps a flattened factor (product of weight/100 down from the root, fixed point); a task is charged vruntime and deadline at nice weight × cgroup factor, clamped to 1–10000, so weight 1 is deprioritised but never starved. |
 | **Per-CPU kthreads** | Dispatched straight to their CPU. |
 | **Idle CPU pick** | The kernel default: SMT-aware, prefers the previous CPU, keeps migrations low. |
-| **Focus (scdr hints)** | scdr writes the focused app's cgroup and each user's `app.slice` to `/run/scdr/devbox-hints`; the loader turns them into cgroup ids in the scheduler's memory. Focused tasks are shielded from batch demotion, sorted ahead by 3 ms and get the frequency floor. Unfocused apps are weighted to 50% only while the CPUs are contended. An agent app's tools slice (scdr's `[split]`) is sent as neutral: it gets neither. A focus change is one file write. |
+| **Focus (scdr hints)** | scdr writes the focused app's cgroup and each user's `app.slice` to `/run/scdr/uq-hints`; the loader turns them into cgroup ids in the scheduler's memory. Focused tasks are shielded from batch demotion, sorted ahead by 3 ms and get the frequency floor. Unfocused apps are weighted to 50% only while the CPUs are contended. An agent app's tools slice (scdr's `[split]`) is sent as neutral: it gets neither. A focus change is one file write. |
 | **CPU frequency** | Under the schedutil governor, sets each CPU's frequency target from its measured utilisation (10 ms windows, fast rise, slow decay, 25% headroom, scaled to the CPU's capacity), with a 75% floor for scdr latency-hinted tasks. The kernel's default without this is maximum on every busy CPU. Drivers that choose frequencies themselves (intel_pstate active, amd-pstate active) ignore it. `-F` turns it off. |
 | **Idle CPU pick** (kfunc) | `scx_bpf_select_cpu_and()`, falling back to the deprecated `scx_bpf_select_cpu_dfl()` on kernels without it. |
 | **CPU hotplug** | Handled, so suspend/resume and CPUs going offline don't unload it. If the kernel unloads it anyway, the loader restarts it in place when the kernel asks, or exits non-zero so systemd does. |
 
 ### How scdr drives it
 
-scx_devbox reads the same per-task knobs scdr already sets, so scdr needs no
+scx_uq reads the same per-task knobs scdr already sets, so scdr needs no
 changes and your scdr rules keep meaning the same thing:
 
-| scdr profile field | effect under scx_devbox |
+| scdr profile field | effect under scx_uq |
 |---|---|
 | `sched = "batch"` / `"idle"` (`build`, `package-manager`, `indexer`) | always batch |
 | `slice_us` (`audio`, `compositor`, `foreground`, `game`) | used as the task's slice; needs 4× the burst to be demoted to batch |
 | `nice` < 0 (`desktop`, `compositor`, …) | needs 4× the burst to be demoted to batch |
 | `nice` (any) | weights vruntime: nice 15 accrues it much faster |
-| focus and `app.slice` (session agent) | sent as hints (above); scdr's foreground and background roles then step aside, and come back if devbox stops |
+| focus and `app.slice` (session agent) | sent as hints (above); scdr's foreground and background roles then step aside, and come back if scx_uQ stops |
 | `cpu_weight` (`CPUWeight=` on units: compositor/audio 400, focused app 300, desktop 200, background 50, `background.slice` 30, baloo 1) | honoured: multiplies the task's weight, so a weight-400 unit accrues vruntime 4x slower than a default one |
 
 Tasks no rule covers are classified by behaviour: an average run burst between
@@ -62,17 +65,17 @@ cgroup's weight later updates that cgroup only, not descendants that already
 exist, and weights count against the default 100 rather than against siblings.
 scdr sets weights on leaf-ish units, where this makes no difference.
 
-scx_devbox is scdr's only scheduler: scdr starts and stops
-`scx_devbox.service` itself (`[sched_ext] default = "devbox"`, the shipped
+scx_uq is scdr's only scheduler: scdr starts and stops
+`scx_uq.service` itself (`[sched_ext] default = "uq"`, the shipped
 default), so don't enable the unit as well. With `[sched_ext]` off, run the
 unit by hand as below; scdr's rules, roles and pressure handling keep working
 underneath either way.
 
 ### Modes
 
-scdr switches scx_devbox between modes while it runs: it writes
+scdr switches scx_uq between modes while it runs: it writes
 `mode <name>` to the hints file and the loader rewrites a handful of
-tunables in the scheduler's `.data` (`struct devbox_tune`, `src/modes.h`).
+tunables in the scheduler's `.data` (`struct uq_tune`, `src/modes.h`).
 No reload, no trip through the kernel's bypass mode, and every task keeps
 the burst history and vruntime the scheduler learnt about it. Each mode
 scales the options below (which are the desktop mode):
@@ -85,7 +88,7 @@ scales the options below (which are the desktop mode):
 | powersave | slice ×4/3, batch slice ×5/3, batch preempted after 2× the run; 10% frequency headroom instead of 25%, 1/2 floor | power-saver profile |
 | lowlatency | slice ÷3, floor ÷2, batch preempted after ¼ of the run, sleep credit ×1.5, 7/8 floor | never (pin it for audio work) |
 
-The hints API version (`/run/scx_devbox/api`) is 2 since modes; scdr writes
+The hints API version (`/run/scx_uq/api`) is 2 since modes; scdr writes
 mode lines to version 1 loaders too, which skip them. A missing hints file
 means desktop. The stats file's samples carry the mode they ran in.
 
@@ -107,7 +110,7 @@ Spinners at nice 0 (`LAUNCH=service`):
 | | sleep p50 | sleep p99 | spawn p99 | spawn max | spawns / 6 s | spinners |
 |---|---|---|---|---|---|---|
 | EEVDF | 56 µs | 3.1–3.5 ms | 6.6–8.4 ms | 32–49 ms | 2.4–2.6k | 100% |
-| scx_devbox | 57 µs | 0.7–0.9 ms | 1.5–2.0 ms | 3.7–3.8 ms | 7.6–8.0k | ~95% |
+| scx_uq | 57 µs | 0.7–0.9 ms | 1.5–2.0 ms | 3.7–3.8 ms | 7.6–8.0k | ~95% |
 
 Spinners inheriting scdr's foreground boost (`LAUNCH=scope`, the case of an
 agent in the focused Claude Desktop starting CPU hogs):
@@ -115,7 +118,7 @@ agent in the focused Claude Desktop starting CPU hogs):
 | | sleep p50 | sleep p99 | spawn p99 | spawn max | spawns / 6 s |
 |---|---|---|---|---|---|
 | EEVDF | 56 µs | 2.1–2.6 ms | 6.7–7.7 ms | 17–30 ms | 2.7k |
-| scx_devbox | 57 µs | 0.9–1.8 ms | 1.3–1.4 ms | 3.3–4.1 ms | 8.1–8.5k |
+| scx_uq | 57 µs | 0.9–1.8 ms | 1.3–1.4 ms | 3.3–4.1 ms | 8.1–8.5k |
 
 Overhead: about 0.6 s of BPF time per 10 s across 8 CPUs under that load
 (`dispatch` ~1.6 µs, the rest under 1 µs per call); the loader uses ~2 MB.
@@ -126,24 +129,24 @@ Needs clang, bpftool, libbpf, and a kernel with sched_ext (6.12+).
 
 ```sh
 make
-sudo ./build/scx_devbox -i 2          # stats every 2 s; Ctrl-C to stop
-I_KNOW=1 tools/abtest.sh eevdf ./build/scx_devbox  # A/B against EEVDF (stop the service first)
+sudo ./build/scx_uq -i 2          # stats every 2 s; Ctrl-C to stop
+I_KNOW=1 tools/abtest.sh eevdf ./build/scx_uq  # A/B against EEVDF (stop the service first)
 ```
 
 Install as a service, either from scdr's Arch packaging (a split package:
-`cd packaging/arch && makepkg -si` installs `scdr` and `scx-devbox`) or by
+`cd packaging/arch && makepkg -si` installs `scdr` and `scx-uq`) or by
 hand into `/usr/local`:
 
 ```sh
 sudo make install
-sudo systemctl enable --now scx_devbox
+sudo systemctl enable --now scx_uq
 ```
 
 The build takes `vmlinux.h` from the running kernel's BTF, so it needs a
 kernel with sched_ext; the result is CO-RE and loads on other sched_ext
 kernels.
 
-Only one sched_ext scheduler can run: the unit conflicts with scx_loader's. If the kernel ejects scx_devbox (a stall or an error), the
+Only one sched_ext scheduler can run: the unit conflicts with scx_loader's. If the kernel ejects scx_uq (a stall or an error), the
 system is already back on EEVDF; the unit retries 3 times and then stays there.
 
 ## Tuning

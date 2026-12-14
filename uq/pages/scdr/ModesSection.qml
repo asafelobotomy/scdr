@@ -1,4 +1,4 @@
-// scx_devbox's modes, each with what it is for and a trial run (TryScheduler, not saved; Stop
+// scx_uQ's modes, each with what it is for and a trial run (TryScheduler, not saved; Stop
 // trying goes back), plus a trial of the kernel's own scheduler for comparison.
 import QtQuick
 import QtQuick.Controls as QQC2
@@ -11,7 +11,7 @@ ColumnLayout {
 
     required property var host
     readonly property var s: host.settings
-    readonly property bool canRun: s !== null && s.devbox.installed && s.devbox.supported
+    readonly property bool canRun: s !== null && s.uq.installed && s.uq.supported
 
     visible: host.ready && s !== null
     Layout.fillWidth: true
@@ -31,7 +31,7 @@ ColumnLayout {
         Layout.fillWidth: true
     }
     UqLabel {
-        text: section.s ? section.s.devbox.description : ""
+        text: section.s ? section.s.uq.description : ""
         color: section.host.mutedColor
         wrapMode: Text.Wrap
         Layout.fillWidth: true

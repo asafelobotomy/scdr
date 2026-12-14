@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-2.0 */
 /*
- * Focus hints from scdr, for devbox.bpf.c.
+ * Focus hints from scdr, for uq.bpf.c.
  *
  * scdr knows which app has the focus (its session agent follows the window
  * manager) and where each user's apps run (app.slice). It writes both to
- * /run/scx_devbox/hints; the loader turns the cgroup paths into ids and
+ * /run/scx_uq/hints; the loader turns the cgroup paths into ids and
  * stores them here, in .bss, which userspace maps directly, then bumps
  * hints_gen. A focus change is therefore one file write, instead of scdr
  * renicing every thread of the old and new app and asking systemd to
@@ -20,8 +20,8 @@
  * app's tools slice: builds and tests the user is waiting on) are inside
  * app.slice but get neither treatment.
  */
-#ifndef __DEVBOX_FOCUS_H
-#define __DEVBOX_FOCUS_H
+#ifndef __UQ_FOCUS_H
+#define __UQ_FOCUS_H
 
 enum focus_class {
 	FC_NONE,

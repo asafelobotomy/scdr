@@ -102,7 +102,7 @@ impl Daemon {
         serde_json::to_string(&self.service.lock().unwrap().widget_state()).unwrap_or_default()
     }
 
-    /// The live graphs' numbers: pressure and scx_devbox's latest samples.
+    /// The live graphs' numbers: pressure and scx_uq's latest samples.
     /// Signalled when they change, up to every 2 s.
     #[zbus(property)]
     fn samples(&self) -> String {
@@ -190,7 +190,7 @@ impl Daemon {
         Ok(what)
     }
 
-    /// Runs `scheduler` ("devbox:gaming", "devbox" for the automatic mode,
+    /// Runs `scheduler` ("uq:gaming", "uq" for the automatic mode,
     /// or "eevdf" for none) until EndSchedulerTrial, without saving it.
     async fn try_scheduler(
         &self,
@@ -248,7 +248,7 @@ async fn settings_json(d: &Daemon, _conn: &zbus::Connection) -> zbus::fdo::Resul
     let trial = d.trial.lock().unwrap().as_ref().map(|(t, w)| (t.to_string(), w.to_string()));
     let (current, mode) = {
         let svc = d.service.lock().unwrap();
-        (policy::current_scheduler().to_string(), svc.devbox_mode().map(|m| m.name()))
+        (policy::current_scheduler().to_string(), svc.uq_mode().map(|m| m.name()))
     };
     let json = serde_json::json!({
         "layer_file": d.paths.layer(),
