@@ -64,6 +64,8 @@ function configView(result) {
             choices: Array.isArray(s.choices) ? s.choices.filter(function (c) { return typeof c === "string"; }).slice(0, 12) : [],
             inherited: Array.isArray(s.inherited) ? s.inherited.map(function (x) { return clip(x, 80); }).slice(0, 100) : []
         };
+        if (s.below !== undefined)
+            row.below = Array.isArray(s.below) ? s.below.map(function (x) { return clip(x, 80); }).slice(0, 100) : s.below;
         if (row.type === "list")
             row.value = Array.isArray(s.value) ? s.value.map(function (x) { return clip(x, 80); }).slice(0, 100) : [];
         rows.push(row);
@@ -372,9 +374,12 @@ function explainView(result) {
 function changedRows(view) {
     var out = {};
     (view && view.rows ? view.rows : []).forEach(function (r) {
-        if (r.source !== "you" || JSON.stringify(r.value) === JSON.stringify(r.type === "list" ? [] : r.fallback))
+        // scdr's files may set it too; else its default, and a list with neither is empty.
+        var without = r.below !== undefined ? r.below : r.type === "list" ? [] : r.fallback;
+        if (r.source !== "you" || JSON.stringify(r.value) === JSON.stringify(without))
             return;
-        out[r.key] = r.type === "list" ? "None" : r.nullable && r.fallback === null ? "Left to the kernel" : valueText({ type: r.type, unit: r.unit, value: null, fallback: r.fallback }).replace(/^not set$/, "Not set");
+        var words = valueText({ type: r.type, unit: r.unit, value: without, fallback: null });
+        out[r.key] = r.nullable && without === null ? "Left to the kernel" : words.replace(/^not set$/, "Not set").replace(/^none$/, "None");
     });
     return out;
 }

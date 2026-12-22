@@ -187,7 +187,11 @@ test("changedRows: only what was set here, and differs from what applies without
     row({ key: "a.kernel", type: "bool", nullable: true, source: "you", value: true, fallback: null }),
     row({ key: "a.list", type: "list", source: "you", value: ["x"] }),
     row({ key: "a.none", type: "list", source: "you", value: [] }),
+    // Set in scdr's files as well: those apply again, not the built-in default.
+    row({ key: "b.same", type: "text", source: "you", value: "50%", below: "50%" }),
+    row({ key: "b.text", type: "text", source: "you", value: "20%", below: "50%" }),
+    row({ key: "b.list", type: "list", source: "you", value: [], below: ["claude", "codex"] }),
   ];
-  assert.deepEqual(plain(P.changedRows({ rows })), { "a.on": "Off", "a.ms": "2 ms", "a.kernel": "Left to the kernel", "a.list": "None" });
+  assert.deepEqual(plain(P.changedRows({ rows })), { "a.on": "Off", "a.ms": "2 ms", "a.kernel": "Left to the kernel", "a.list": "None", "b.text": "50%", "b.list": "claude, codex" });
   assert.deepEqual(plain(P.changedRows(P.configView(null))), {});
 });
