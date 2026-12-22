@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Every problem this app can report has a way out in uQ's Settings › Problems (uQ 0.3.110): a button that fixes it, a page to open or a command to copy. A crash record can be read only by you.
+
 ## 0.10.0 — 2026-12-14
 
 - **scx_devbox is now scx_uQ**: command and unit `scx_uq`, package `scx-uq` (and `scx-uq-bin`), config value `uq` / `uq:<mode>`, files `/run/scdr/uq-hints` and `/run/scx_uq/`. The upgrade replaces `scx-devbox`; `devbox` and `devbox:<mode>` in a config still work, and scdr replaces a scx_devbox still running from before the upgrade (the new unit conflicts with the old one).
