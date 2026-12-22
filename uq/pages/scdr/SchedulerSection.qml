@@ -80,6 +80,7 @@ ColumnLayout {
             }
             ChoiceBox {
                 objectName: "scheduler-" + slotRow.modelData.slot
+                Accessible.name: slotRow.modelData.label
                 choices: section.s ? Schedulers.slotChoices(section.s, slotRow.modelData.slot) : []
                 current: section.s ? Schedulers.slotCurrent(section.s, slotRow.modelData.slot) : null
                 enabled: section.host.busy === ""

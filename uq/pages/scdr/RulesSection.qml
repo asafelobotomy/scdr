@@ -58,6 +58,7 @@ ColumnLayout {
             id: ruleField
             objectName: "rule-name"
             placeholderText: "App name, like firefox"
+            Accessible.name: placeholderText
             maximumLength: 64
             enabled: section.host.busy === ""
             Layout.fillWidth: true
@@ -67,6 +68,7 @@ ColumnLayout {
         UqComboBox {
             id: profileCombo
             objectName: "rule-profile"
+            Accessible.name: "Profile"
             model: section.host.profileNames
             enabled: section.host.busy === ""
         }

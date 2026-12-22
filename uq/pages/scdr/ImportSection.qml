@@ -56,6 +56,7 @@ ColumnLayout {
             id: source
             objectName: "import-path"
             placeholderText: section.kind === "ananicy" ? "/etc/ananicy.d" : "/etc/system76-scheduler/config.kdl"
+            Accessible.name: "File or folder to import"
             maximumLength: 400
             Layout.fillWidth: true
             onAccepted: section.preview()
