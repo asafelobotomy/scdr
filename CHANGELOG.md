@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## 0.10.1 — 2026-12-22
 
 - **Changed settings stand out.** On scdr's page in uQ Settings, a setting that isn't at its default is tinted, and a button beside it says what the default is and puts it back.
 
