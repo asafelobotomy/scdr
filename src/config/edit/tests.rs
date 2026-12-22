@@ -69,6 +69,17 @@ fn show_says_where_each_value_comes_from() {
 }
 
 #[test]
+fn show_says_what_unsetting_goes_back_to() {
+    let t = tree("below", BASE);
+    std::fs::write(t.paths.layer(), "[pressure]\nhigh = 30.0\nlow = 2.0\n[exceptions]\nname = [\"b\"]\n").unwrap();
+    let doc = show(&t.paths).unwrap();
+    let row = |k: &str| doc["settings"].as_array().unwrap().iter().find(|r| r["key"] == k).unwrap().clone();
+    assert_eq!(row("pressure.high")["below"], json!(25.0), "scdr's files set it too");
+    assert!(row("pressure.low").get("below").is_none(), "only its default is under it");
+    assert!(row("exceptions.name").get("below").is_none(), "this one adds to the files' list");
+}
+
+#[test]
 fn show_fails_when_the_files_do_not_load() {
     let t = tree("broken", "[pressure]\nhigh = 1.0\nlow = 9.0\n");
     assert!(show(&t.paths).is_err());

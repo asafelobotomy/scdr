@@ -182,6 +182,10 @@ pub fn show(paths: &Paths) -> Result<Value, ConfigError> {
                 "nullable": matches!(k.kind, Kind::OptionalBool),
             });
             let o = row.as_object_mut().expect("a row is an object");
+            // What unsetting it goes back to, where scdr's files set it too.
+            if let (Some(_), Some(v), false) = (mine, below, k.adds) {
+                o.insert("below".into(), v.clone());
+            }
             for (name, v) in [("min", k.min), ("max", k.max)] {
                 if let Some(v) = v {
                     o.insert(name.into(), json!(v));

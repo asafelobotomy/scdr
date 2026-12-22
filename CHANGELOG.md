@@ -2,7 +2,7 @@
 
 ## 0.10.1 — 2026-12-22
 
-- **Changed settings stand out.** On scdr's page in uQ Settings, a setting that isn't at its default is tinted, and a button beside it says what the default is and puts it back.
+- **Changed settings stand out.** On scdr's page in uQ Settings, a setting that isn't at its default is tinted, and a button beside it says what the default is and puts it back. A setting scdr's own files also set is compared with their value, since that is what unsetting yours goes back to.
 
 ## 0.10.0 — 2026-12-14
 
