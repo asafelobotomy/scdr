@@ -15,6 +15,8 @@ ColumnLayout {
     /// is read again, so the controls stay while the values change.
     required property string rowKey
     property string settingId: ""
+    /// The name uQ knows the row by when it marks a changed setting.
+    readonly property string changedKey: line.rowKey
     readonly property var row: line.host.config.rows.find(r => r.key === line.rowKey) || Plans.emptyRow(line.rowKey)
 
     // Which control the row shows: switch, tristate (on, off or left to the kernel), number,
@@ -34,6 +36,7 @@ ColumnLayout {
     spacing: 2
 
     SettingRow {
+        id: setting
         settingId: line.settingId
         label: line.row.label
         iconName: line.iconName
@@ -100,7 +103,8 @@ ColumnLayout {
         }
         QQC2.Button {
             objectName: "pref-reset-" + line.row.key
-            visible: line.mine && line.row.type !== "list"
+            // uQ has its own button on a row it marks as changed
+            visible: line.mine && line.row.type !== "list" && setting.marked !== true
             flat: true
             text: "Use the default"
             enabled: line.host.workingKey === ""

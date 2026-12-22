@@ -366,3 +366,15 @@ function explainView(result) {
     var notes = [].concat(Array.isArray(e.notes) ? e.notes : [], Array.isArray(e.errors) ? e.errors : []).slice(0, 12).map(function (n) { return clip(n, 300); });
     return { ok: true, problem: "", rows: rows, notes: notes };
 }
+
+// The settings changed here to something else than they'd be without it, {key: that in words}:
+// uQ marks their rows and puts one back.
+function changedRows(view) {
+    var out = {};
+    (view && view.rows ? view.rows : []).forEach(function (r) {
+        if (r.source !== "you" || JSON.stringify(r.value) === JSON.stringify(r.type === "list" ? [] : r.fallback))
+            return;
+        out[r.key] = r.type === "list" ? "None" : r.nullable && r.fallback === null ? "Left to the kernel" : valueText({ type: r.type, unit: r.unit, value: null, fallback: r.fallback }).replace(/^not set$/, "Not set");
+    });
+    return out;
+}

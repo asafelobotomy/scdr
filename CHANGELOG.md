@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **Changed settings stand out.** On scdr's page in uQ Settings, a setting that isn't at its default is tinted, and a button beside it says what the default is and puts it back.
+
 ## 0.10.0 — 2026-12-14
 
 - **scx_devbox is now scx_uQ**: command and unit `scx_uq`, package `scx-uq` (and `scx-uq-bin`), config value `uq` / `uq:<mode>`, files `/run/scdr/uq-hints` and `/run/scx_uq/`. The upgrade replaces `scx-devbox`; `devbox` and `devbox:<mode>` in a config still work, and scdr replaces a scx_devbox still running from before the upgrade (the new unit conflicts with the old one).
