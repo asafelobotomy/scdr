@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Changed settings stand out.** On scdr's page in uQ Settings, a setting that isn't at its default is tinted, and a button beside it says what the default is and puts it back.
 - Every problem this app can report has a way out in uQ's Settings › Problems (uQ 0.3.110): a button that fixes it, a page to open or a command to copy. A crash record can be read only by you.
 
 ## 0.10.0 — 2026-12-14
