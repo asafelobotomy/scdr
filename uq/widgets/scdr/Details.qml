@@ -22,6 +22,7 @@ Item {
     height: implicitHeight
 
     Flickable {
+        id: flick
         anchors.fill: parent
         contentWidth: width
         contentHeight: details.implicitHeight
@@ -42,7 +43,7 @@ Item {
     readonly property var boostedRows: L.grouped(s ? s.boosted : [])
     readonly property int maxBoosted: 6
 
-    width: frame.width
+    width: frame.width - bar.room
     spacing: 8
 
     function last(key) {
@@ -281,5 +282,10 @@ Item {
         text: details.w ? details.w.problem : ""
     }
 }
+    }
+    PopupBar {
+        id: bar
+        flick: flick
+        theme: details.t
     }
 }
