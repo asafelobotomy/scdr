@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.2 — 2026-12-22
+
+- **Scroll bars are thin and stay where you can see them.** The bar widget's popup has a thin scroll bar while there is more than fits, in uQ's colours, and you can drag it. uQ's Settings › Look and layouts › Windows sets how wide it is and whether it hides until you scroll (uQ 0.3.112 or newer).
+
 ## 0.10.1 — 2026-12-22
 
 - **Changed settings stand out.** On scdr's page in uQ Settings, a setting that isn't at its default is tinted, and a button beside it says what the default is and puts it back. A setting scdr's own files also set is compared with their value, since that is what unsetting yours goes back to.
