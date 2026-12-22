@@ -4,6 +4,7 @@
 
 - **Changed settings stand out.** On scdr's page in uQ Settings, a setting that isn't at its default is tinted, and a button beside it says what the default is and puts it back.
 - Every problem this app can report has a way out in uQ's Settings › Problems: a button that fixes it, a page to open or a command to copy. A crash record can be read only by you.
+- **Fewer warnings about nothing.** A service that asks for idle CPU time only (`CPUWeight=idle`, such as oysterAV's guard) is left as it is; scdr couldn't read that and tried again every minute. Bindle's old scheduler file, which scdr already reads as its nearest mode, is no longer a warning.
 
 ## 0.10.0 — 2026-12-14
 

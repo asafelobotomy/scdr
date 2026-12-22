@@ -142,6 +142,14 @@ fn lookup_user_name(uid: u32) -> Option<String> {
     Some(name.to_string_lossy().into_owned())
 }
 
+/// systemd's `CPUWeight=idle`: only the CPU time nobody else wants. It is weight 0 inside systemd
+/// too, and no profile can ask for it (1..10000).
+const IDLE: u64 = 0;
+
+pub(crate) fn weight_text(w: u64) -> String {
+    if w == IDLE { "idle".to_owned() } else { w.to_string() }
+}
+
 /// A unit's weights; `None` means "not set" (systemd's default, 100).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Weights {
@@ -151,7 +159,7 @@ pub struct Weights {
 
 impl fmt::Display for Weights {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let show = |w: Option<u64>| w.map_or("default".to_owned(), |w| w.to_string());
+        let show = |w: Option<u64>| w.map_or("default".to_owned(), weight_text);
         write!(f, "CPUWeight={} IOWeight={}", show(self.cpu), show(self.io))
     }
 }
@@ -168,6 +176,7 @@ fn parse_show(out: &str) -> Result<Weights, String> {
         };
         let parsed = match value {
             "" | "[not set]" | "18446744073709551615" => None,
+            "idle" => Some(IDLE),
             v => Some(v.parse::<u64>().map_err(|_| format!("unsupported {key}={v}"))?),
         };
         match key {
@@ -182,7 +191,7 @@ fn parse_show(out: &str) -> Result<Weights, String> {
 /// Sets the weights that differ from `current`. `None` resets to default.
 pub fn set(id: &UnitId, want: &Weights, current: &Weights) -> Result<(), String> {
     let mut props = Vec::new();
-    let fmt = |w: Option<u64>| w.map(|w| w.to_string()).unwrap_or_default();
+    let fmt = |w: Option<u64>| w.map(weight_text).unwrap_or_default();
     if want.cpu != current.cpu {
         props.push(format!("CPUWeight={}", fmt(want.cpu)));
     }
@@ -247,7 +256,10 @@ mod tests {
             Weights { cpu: None, io: Some(200) }
         );
         assert_eq!(parse_show("CPUWeight=\n").unwrap(), Weights::default());
-        assert!(parse_show("CPUWeight=idle\n").is_err());
+        let idle = parse_show("CPUWeight=idle\nIOWeight=[not set]\n").unwrap();
+        assert_eq!(idle, Weights { cpu: Some(IDLE), io: None });
+        assert_eq!(idle.to_string(), "CPUWeight=idle IOWeight=default");
+        assert!(parse_show("CPUWeight=lots\n").is_err());
     }
 
     #[test]

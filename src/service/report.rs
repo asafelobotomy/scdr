@@ -3,6 +3,7 @@
 use super::{Service, State};
 use crate::explain::{self, Explain, Status};
 use crate::system;
+use crate::units::weight_text;
 use std::collections::BTreeMap;
 
 impl Service {
@@ -70,7 +71,7 @@ impl Service {
                 ));
                 let kept: Vec<String> = [("CPUWeight", st.kept.cpu), ("IOWeight", st.kept.io)]
                     .into_iter()
-                    .filter_map(|(k, v)| Some(format!("{k}={}", v?)))
+                    .filter_map(|(k, v)| Some(format!("{k}={}", weight_text(v?))))
                     .collect();
                 if !kept.is_empty() {
                     ex.notes.push(format!(
