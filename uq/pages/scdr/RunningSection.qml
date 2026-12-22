@@ -48,6 +48,7 @@ ColumnLayout {
         QQC2.TextField {
             id: filter
             placeholderText: "Filter by name or profile"
+            Accessible.name: placeholderText
             maximumLength: 40
             Layout.fillWidth: true
         }

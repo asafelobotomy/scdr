@@ -71,6 +71,7 @@ ColumnLayout {
         Layout.fillWidth: true
         ChoiceBox {
             objectName: "profile-pick"
+            Accessible.name: "Profile"
             choices: section.host.profileNames.map(n => ({ text: n, value: n }))
             current: section.selected
             onPicked: v => section.selected = v
@@ -82,6 +83,7 @@ ColumnLayout {
             id: newName
             objectName: "profile-name"
             placeholderText: "New profile name"
+            Accessible.name: placeholderText
             maximumLength: 40
             enabled: section.host.busy === ""
             Layout.fillWidth: true
@@ -133,6 +135,7 @@ ColumnLayout {
                 }
                 ChoiceBox {
                     objectName: "profile-" + pickRow.modelData.key
+                    Accessible.name: pickRow.modelData.label
                     choices: !section.s ? [] : pickRow.modelData.key === "inherit" ? Profiles.inheritChoices(section.s, section.selected)
                         : pickRow.modelData.key === "sched" ? Profiles.policyChoices(pickRow.cur) : Profiles.ioChoices(pickRow.cur)
                     current: pickRow.cur === undefined ? null : pickRow.cur
@@ -155,6 +158,7 @@ ColumnLayout {
                 }
                 OptionalNumber {
                     objectName: "profile-" + numberRow.modelData.key
+                    Accessible.name: numberRow.modelData.label
                     from: numberRow.modelData.from
                     to: numberRow.modelData.to
                     suffix: numberRow.modelData.suffix

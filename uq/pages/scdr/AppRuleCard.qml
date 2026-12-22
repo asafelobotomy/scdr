@@ -62,6 +62,7 @@ ColumnLayout {
         }
         ChoiceBox {
             objectName: "rule-profile-" + card.at
+            Accessible.name: "Profile"
             choices: {
                 const names = card.host.profileNames.slice();
                 if (names.indexOf(card.rule.profile) < 0)
@@ -82,6 +83,7 @@ ColumnLayout {
             Layout.fillWidth: true
             ChoiceBox {
                 objectName: "field-" + card.at + "-" + cond.modelData.field
+                Accessible.name: "What to match"
                 choices: Rules.fieldChoices(card.rule.conditions, cond.modelData.field)
                 current: cond.modelData.field
                 enabled: card.host.busy === ""
@@ -95,6 +97,7 @@ ColumnLayout {
                 objectName: "value-" + card.at + "-" + cond.modelData.field
                 text: cond.modelData.text
                 placeholderText: cond.modelData.field === "uid" ? "1000, 1001" : "firefox, *chrom*"
+                Accessible.name: placeholderText
                 enabled: card.host.busy === ""
                 Layout.fillWidth: true
                 onEditingFinished: {

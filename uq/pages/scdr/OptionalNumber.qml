@@ -54,6 +54,7 @@ RowLayout {
     }
     QQC2.SpinBox {
         id: spinBox
+        Accessible.name: row.Accessible.name
         enabled: row.enabled && set.checked
         editable: true
         from: Math.round(row.from * row.factor)

@@ -63,6 +63,7 @@ ColumnLayout {
                 delegate: ChoiceBox {
                     required property var modelData
                     objectName: "role-" + roleRow.modelData + "-" + (modelData === null ? "default" : modelData)
+                    Accessible.name: roleRow.modelData + ", " + (modelData === null ? "always" : modelData)
                     choices: section.s ? Profiles.roleChoices(section.s, roleRow.modelData, modelData) : []
                     current: section.s ? Profiles.roleCurrent(section.s, roleRow.modelData, modelData) : null
                     enabled: section.host.busy === ""

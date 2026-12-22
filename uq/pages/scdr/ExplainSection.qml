@@ -39,6 +39,7 @@ ColumnLayout {
             id: pidField
             objectName: "explain-pid"
             placeholderText: "Process number"
+            Accessible.name: placeholderText
             validator: IntValidator { bottom: 1; top: 4194304 }
             inputMethodHints: Qt.ImhDigitsOnly
             implicitWidth: 140
