@@ -211,6 +211,13 @@ SettingsPage {
         }));
     }
 
+    /// The settings that aren't at their default: Settings marks their rows and puts one back.
+    readonly property var changedSettings: Plans.changedRows(page.config)
+
+    function resetSetting(key) {
+        page.config.rows.filter(r => r.key === key).forEach(r => page.setPref(r, undefined));
+    }
+
     // One setting of the Preferences tab: `arg` is the new value as `config set` takes it, or
     // undefined to drop the value made here. scdr's refusal is shown under the row.
     function setPref(row, arg) {

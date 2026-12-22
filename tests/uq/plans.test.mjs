@@ -176,3 +176,18 @@ test("every_setting_of_the_manifest_has_a_row", () => {
   // And every row's id is in the manifest, or search could not jump to it.
   for (const m of qml.matchAll(/settingId: "([^"]+)"/g)) assert.ok(ids.includes(m[1]), `${m[1]} is not in page.toml`);
 });
+
+test("changedRows: only what was set here, and differs from what applies without it", () => {
+  const row = (o) => ({ ...plain(P.emptyRow("a.b")), ...o });
+  const rows = [
+    row({ key: "a.on", type: "bool", source: "you", value: true, fallback: false }),
+    row({ key: "a.same", type: "bool", source: "you", value: true, fallback: true }),
+    row({ key: "a.files", type: "uint", source: "files", value: 5, fallback: 2 }),
+    row({ key: "a.ms", type: "uint", unit: "ms", source: "you", value: 5, fallback: 2 }),
+    row({ key: "a.kernel", type: "bool", nullable: true, source: "you", value: true, fallback: null }),
+    row({ key: "a.list", type: "list", source: "you", value: ["x"] }),
+    row({ key: "a.none", type: "list", source: "you", value: [] }),
+  ];
+  assert.deepEqual(plain(P.changedRows({ rows })), { "a.on": "Off", "a.ms": "2 ms", "a.kernel": "Left to the kernel", "a.list": "None" });
+  assert.deepEqual(plain(P.changedRows(P.configView(null))), {});
+});
