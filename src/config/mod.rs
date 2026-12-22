@@ -253,7 +253,12 @@ impl Config {
         }
         let config = Self::from_sources(sources)?;
         for note in &config.sched_ext.legacy {
-            tracing::warn!("[SCDR-028] {note}");
+            // Bindle's own old file, which its next clean-up removes: nothing for the person to do.
+            if note.contains("/40-bindle-sched-ext.toml:") {
+                tracing::info!("{note}");
+            } else {
+                tracing::warn!("[SCDR-028] {note}");
+            }
         }
         Ok(config)
     }
