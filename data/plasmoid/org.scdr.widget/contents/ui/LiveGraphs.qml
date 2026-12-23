@@ -97,6 +97,7 @@ ColumnLayout {
         QQC2.Label {
             anchors.right: parent.right
             y: parent.height * (1 - graphs.frameMs / graphs.waitTo) - height
+            textFormat: Text.PlainText
             text: i18nc("@label one frame at 60 Hz", "1 frame")
             font: Kirigami.Theme.smallFont
             color: Kirigami.Theme.neutralTextColor

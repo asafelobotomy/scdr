@@ -25,7 +25,8 @@ ColumnLayout {
         Layout.fillWidth: true
         type: Kirigami.MessageType.Error
         visible: banner.store.error !== ""
-        text: banner.store.error
+        // "<" + U+2060: this control would take text that looks like HTML as HTML.
+        text: String(banner.store.error).replace(/</g, "<\u2060")
         actions: [UqCopyAction { copyText: banner.store.error }]
     }
     Kirigami.InlineMessage {

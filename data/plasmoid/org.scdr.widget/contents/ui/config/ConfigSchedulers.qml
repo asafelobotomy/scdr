@@ -98,6 +98,7 @@ KCM.SimpleKCM {
             }
             QQC2.Label {
                 Kirigami.FormData.label: i18n("Running now:")
+                textFormat: Text.PlainText
                 text: page.store.info.current_scheduler === "eevdf" || !page.store.info.current_scheduler
                       ? page.schedLabel("eevdf")
                       : i18n("scx_uQ, %1", page.modeLabel(page.store.info.current_mode || "auto"))
@@ -107,6 +108,7 @@ KCM.SimpleKCM {
                 Layout.maximumWidth: Kirigami.Units.gridUnit * 24
                 wrapMode: Text.WordWrap
                 color: Kirigami.Theme.neutralTextColor
+                textFormat: Text.PlainText
                 text: page.uq.supported === false
                       ? i18n("This kernel can't run sched_ext schedulers (Arch's linux, linux-zen and linux-cachyos can).")
                       : i18n("scx_uQ isn't installed: install the scx-uq package.")
@@ -200,6 +202,7 @@ KCM.SimpleKCM {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             opacity: 0.8
+            textFormat: Text.PlainText
             text: page.uq.description || ""
         }
         Repeater {
@@ -214,12 +217,14 @@ KCM.SimpleKCM {
                         Layout.fillWidth: true
                         Kirigami.Heading {
                             level: 5
+                            textFormat: Text.PlainText
                             text: card.modelData.label
                         }
                         QQC2.Label {
                             Layout.fillWidth: true
                             wrapMode: Text.WordWrap
                             opacity: 0.8
+                            textFormat: Text.PlainText
                             text: card.modelData.description
                         }
                     }
