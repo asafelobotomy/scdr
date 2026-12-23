@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.3 — 2026-12-23
+
+- **Screen readers say what every field is** on scdr's page in uQ Settings.
+- The Plasma widget shows program and profile names as plain text, so a name written like a web page can't make it fetch a picture.
+
 ## 0.10.2 — 2026-12-22
 
 - **Scroll bars are thin and stay where you can see them.** The bar widget's popup has a thin scroll bar while there is more than fits, in uQ's colours, and you can drag it. uQ's Settings › Look and layouts › Windows sets how wide it is and whether it hides until you scroll (uQ 0.3.112 or newer).
