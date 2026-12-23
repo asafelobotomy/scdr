@@ -220,6 +220,7 @@ PlasmoidItem {
                     text: i18n("SCDR")
                 }
                 PlasmaComponents3.Label {
+                    textFormat: Text.PlainText
                     text: !root.running ? i18n("Stopped") : root.paused ? i18n("Paused") : i18n("Running")
                     opacity: 0.7
                 }
@@ -264,25 +265,27 @@ PlasmoidItem {
                 Layout.fillWidth: true
                 columns: 2
                 columnSpacing: Kirigami.Units.largeSpacing
-                PlasmaComponents3.Label { text: i18n("Scheduler:"); opacity: 0.7 }
+                PlasmaComponents3.Label { textFormat: Text.PlainText; text: i18n("Scheduler:"); opacity: 0.7 }
                 PlasmaComponents3.Label {
                     Layout.fillWidth: true
                     elide: Text.ElideRight
+                    textFormat: Text.PlainText
                     text: root.scdr && root.scdr.scheduler.length
                           ? root.scdr.scheduler[0].replace(/^sched_ext: /, "") : i18n("kernel default")
                 }
-                PlasmaComponents3.Label { text: i18n("CPU pressure:"); opacity: 0.7 }
+                PlasmaComponents3.Label { textFormat: Text.PlainText; text: i18n("CPU pressure:"); opacity: 0.7 }
                 PlasmaComponents3.Label {
+                    textFormat: Text.PlainText
                     text: root.scdr && root.live.cpu_pressure !== null
                           ? Math.round(root.live.cpu_pressure) + "%"
                             + (root.scdr.pressure_active ? " " + i18n("(demoting background apps)") : "")
                           : "–"
                 }
-                PlasmaComponents3.Label { text: i18n("Power profile:"); opacity: 0.7 }
-                PlasmaComponents3.Label { text: root.scdr && root.scdr.power_profile ? root.scdr.power_profile : "–" }
+                PlasmaComponents3.Label { textFormat: Text.PlainText; text: i18n("Power profile:"); opacity: 0.7 }
+                PlasmaComponents3.Label { textFormat: Text.PlainText; text: root.scdr && root.scdr.power_profile ? root.scdr.power_profile : "–" }
             }
 
-            Kirigami.Heading { level: 5; text: i18n("Roles"); Layout.topMargin: Kirigami.Units.smallSpacing }
+            Kirigami.Heading { level: 5; textFormat: Text.PlainText; text: i18n("Roles"); Layout.topMargin: Kirigami.Units.smallSpacing }
             Repeater {
                 model: root.scdr ? root.scdr.roles : []
                 delegate: PlasmaComponents3.Switch {
@@ -304,7 +307,7 @@ PlasmoidItem {
                 text: i18n("No session agent: focus, audio and game roles need systemctl --user enable --now scdr-session")
             }
 
-            Kirigami.Heading { level: 5; text: i18n("Live"); Layout.topMargin: Kirigami.Units.smallSpacing }
+            Kirigami.Heading { level: 5; textFormat: Text.PlainText; text: i18n("Live"); Layout.topMargin: Kirigami.Units.smallSpacing }
             LiveGraphs {
                 Layout.fillWidth: true
                 hist: root.history
@@ -313,7 +316,7 @@ PlasmoidItem {
                 uq: root.uqSeen
             }
 
-            Kirigami.Heading { level: 5; text: i18n("Boosted now"); Layout.topMargin: Kirigami.Units.smallSpacing }
+            Kirigami.Heading { level: 5; textFormat: Text.PlainText; text: i18n("Boosted now"); Layout.topMargin: Kirigami.Units.smallSpacing }
             PlasmaComponents3.ScrollView {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -322,12 +325,14 @@ PlasmoidItem {
                     clip: true
                     delegate: PlasmaComponents3.ItemDelegate {
                         required property var modelData
+                        // "<" + U+2060: this control would take text that looks like HTML as HTML.
+                        readonly property string name: String(modelData.name).replace(/</g, "<\u2060")
                         width: ListView.view.width
                         icon.name: root.roleIcon(modelData.role)
                         text: modelData.pids.length > 1
-                              ? i18n("%1 ×%2 — %3", modelData.name, modelData.pids.length, modelData.profile)
-                              : i18n("%1 — %2", modelData.name, modelData.profile)
-                        PlasmaComponents3.ToolTip.text: i18n("%1 (pids %2)", modelData.why, modelData.pids.join(", "))
+                              ? i18n("%1 ×%2 — %3", name, modelData.pids.length, modelData.profile)
+                              : i18n("%1 — %2", name, modelData.profile)
+                        PlasmaComponents3.ToolTip.text: i18n("%1 (pids %2)", String(modelData.why).replace(/</g, "<\u2060"), modelData.pids.join(", "))
                         QQC2.ToolTip.visible: hovered
                     }
                     PlasmaExtras.PlaceholderMessage {
@@ -346,6 +351,7 @@ PlasmoidItem {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
                     color: Kirigami.Theme.negativeTextColor
+                    textFormat: Text.PlainText
                     text: root.lastError
                 }
                 PlasmaComponents3.ToolButton {

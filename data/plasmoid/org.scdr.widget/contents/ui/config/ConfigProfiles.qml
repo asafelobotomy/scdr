@@ -84,7 +84,8 @@ KCM.SimpleKCM {
                         required property string modelData
                         Layout.fillWidth: true
                         highlighted: modelData === page.selected
-                        text: modelData
+                        // "<" + U+2060: this control would take text that looks like HTML as HTML.
+                        text: modelData.replace(/</g, "<\u2060")
                         onClicked: page.selected = modelData
                         QQC2.ToolTip.text: page.origin(modelData)
                         QQC2.ToolTip.visible: hovered && QQC2.ToolTip.text !== ""
@@ -119,10 +120,12 @@ KCM.SimpleKCM {
                 Kirigami.Heading {
                     Kirigami.FormData.isSection: true
                     level: 4
+                    textFormat: Text.PlainText
                     text: page.selected
                 }
                 QQC2.Label {
                     Kirigami.FormData.label: i18n("From:")
+                    textFormat: Text.PlainText
                     text: page.origin(page.selected) || i18n("–")
                     elide: Text.ElideMiddle
                     Layout.maximumWidth: Kirigami.Units.gridUnit * 18

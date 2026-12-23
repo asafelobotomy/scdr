@@ -59,6 +59,7 @@ KCM.SimpleKCM {
                 wrapMode: Text.WordWrap
                 font: Kirigami.Theme.smallFont
                 opacity: 0.7
+                textFormat: Text.PlainText
                 text: i18n("CPU pressure is the share of time tasks wait for a CPU (PSI \"some\", 10 s average). Above the first threshold, apps that aren't focused get the background role until pressure drops below the second.")
             }
 

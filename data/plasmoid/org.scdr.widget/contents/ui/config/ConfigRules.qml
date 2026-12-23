@@ -174,6 +174,7 @@ KCM.SimpleKCM {
                     QQC2.Label {
                         Layout.fillWidth: true
                         elide: Text.ElideRight
+                        textFormat: Text.PlainText
                         text: i18n("%1 — %2", modelData.profile, page.summary(modelData))
                     }
                     QQC2.Label {
@@ -181,6 +182,7 @@ KCM.SimpleKCM {
                         elide: Text.ElideMiddle
                         font: Kirigami.Theme.smallFont
                         opacity: 0.7
+                        textFormat: Text.PlainText
                         text: modelData._source || ""
                     }
                 }

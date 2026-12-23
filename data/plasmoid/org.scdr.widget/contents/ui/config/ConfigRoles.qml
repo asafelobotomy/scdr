@@ -62,11 +62,12 @@ KCM.SimpleKCM {
             rowSpacing: Kirigami.Units.smallSpacing
 
             QQC2.Label { text: "" }
-            QQC2.Label { text: i18n("Default"); font.bold: true }
+            QQC2.Label { textFormat: Text.PlainText; text: i18n("Default"); font.bold: true }
             Repeater {
                 model: page.powerProfiles
                 delegate: QQC2.Label {
                     required property string modelData
+                    textFormat: Text.PlainText
                     text: modelData
                     font.bold: true
                 }
@@ -79,6 +80,7 @@ KCM.SimpleKCM {
                     required property int index
                     Layout.row: index + 1
                     Layout.column: 0
+                    textFormat: Text.PlainText
                     text: modelData.label
                 }
             }
