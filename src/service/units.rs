@@ -1,5 +1,7 @@
 //! Unit weights: a managed process whose profile sets `cpu_weight` or
-//! `io_weight` claims its systemd unit. The first live claimant holds it;
+//! `io_weight` claims its systemd unit. The first live claimant holds it
+//! (a weight below the default only for the unit's own program, never for
+//! a child it starts: see `sync_unit`);
 //! the unit's original weights are restored when no one does. A weight the
 //! unit already sets itself (KDE ships baloo at CPUWeight=1) is never
 //! overridden, the same way scdr leaves values other tools set on threads.
@@ -57,6 +59,16 @@ impl Service {
         let (Some(id), Some(cgroup)) = (UnitId::from_cgroup(&info.cgroup), units::unit_cgroup(&info.cgroup)) else {
             return;
         };
+        // A weight below the default holds the whole unit back. That is for
+        // the program the unit runs (its parent is the manager or a launcher,
+        // outside the unit), not for something it starts in passing: an app
+        // or the login session asking pacman what is installed would be held
+        // back along with it, compositor and all. Such a child keeps its own
+        // values (nice, policy, IO class); the unit's weights stay.
+        if profile.profile.lowers_unit() && units::passing_child(&info.cgroup, info.ppid) {
+            self.release_units_of(pid);
+            return;
+        }
         if self.unit_queue.in_flight.contains(&id) {
             return;
         }

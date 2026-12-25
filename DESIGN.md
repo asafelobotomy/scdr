@@ -28,7 +28,7 @@ power profile, pressure), using the levers today's kernels actually have.
 | Policy | `sched_setattr` (other, batch, idle, fifo, rr) | Every thread, not just the main one. Add `SCHED_FLAG_RESET_ON_FORK` for RT. |
 | **uclamp** | `sched_setattr` UTIL_CLAMP_MIN/MAX; `cpu.uclamp.*` per cgroup | Frequency hint for schedutil and EAS: raise min for the foreground app, cap max for background work. Only does something with the schedutil governor (intel_pstate passive or amd-pstate). |
 | cgroup weight | `cpu.weight`, `io.weight` on systemd `app-*.scope` / `*.service` | Set through systemd (`systemctl set-property --runtime`; user units via `--machine=USER@`), so systemd enables the controllers and stays the owner, unlike ananicy's cgroup moves. The controllers are normally off inside `app.slice`/`session.slice`/`system.slice`, so there is no file to write directly. Has an effect even when autogroup is on. Weights only compete between sibling units. |
-| I/O priority | `ioprio_set` | **Only takes effect under bfq.** On `none`, mq-deadline or kyber, use `io.weight` (bfq) or `io.cost` instead. Detect each disk's scheduler and pick the right lever. |
+| I/O priority | `ioprio_set` | **Takes effect under bfq (class and level) and mq-deadline (class only: rt, then be, then idle).** On `none` or kyber, use `io.cost` instead. Detect each disk's scheduler and pick the right lever. |
 | OOM | `oom_score_adj` | Protect the compositor, audio and the focused app; offer browser tabs and builds first. |
 | Affinity | `sched_setaffinity` | Only from explicit rules, using topology aliases (`p-cores`, `e-cores`, `x3d-cache`, `llc-N`). |
 | Global EEVDF | debugfs `sched/base_slice_ns`, `sched/preempt` | `preempt` can be none, voluntary, full or lazy (`PREEMPT_DYNAMIC`). |

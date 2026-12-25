@@ -27,6 +27,8 @@ Process scheduling and priority daemon (`scdrd`) and control tool (`scdrctl`) fo
 - The daemon acts on live processes and systemd units; prefer `--dry-run` while developing.
 - Hyprland, niri and GNOME focus paths are tested against documented event formats only, not on those desktops (per README).
 - scdrd exits 3 (no restart) while ananicy-cpp or system76-scheduler runs (`src/rivals.rs`); `--dry-run` skips the check.
+- Unit weights below 100 are claimed only by a unit's own program (parent outside the unit), never by a child it starts (`units::passing_child`, `Service::sync_unit`): pacman run by an app or the session must not drag the whole unit down. Weights of 100 and over are still claimed by any matching process (the compositor sits under a wrapper in the session scope).
+- The proc connector socket has a classic BPF filter (`src/watcher/filter.rs`) that drops thread comm/exit events and, unless a profile sets a realtime policy, thread forks. An event type scdr starts to use must be let through there too.
 - The session agent follows logind's `LockedHint` (`src/agent/lock.rs`) and sends `SetForeground(0)` while locked, so nothing stays boosted behind the lock screen.
 
 - With scx_uq running and announcing `/run/scx_uq/api`, scdrd writes focus hints to `/run/scdr/uq-hints` and its foreground/background roles step aside (`src/service/scx_uq.rs`, `scx_uq/src/hints.h`, `uq.focus.h`).

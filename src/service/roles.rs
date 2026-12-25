@@ -332,7 +332,7 @@ pub(super) fn cgroup_pids(cgroup: &str) -> Vec<u32> {
     let root = format!("/sys/fs/cgroup{cgroup}");
     let mut stack = vec![std::path::PathBuf::from(root)];
     while let Some(dir) = stack.pop() {
-        if let Ok(s) = std::fs::read_to_string(dir.join("cgroup.procs")) {
+        if let Ok(s) = crate::procfs::read_small(dir.join("cgroup.procs")) {
             out.extend(s.lines().filter_map(|l| l.parse::<u32>().ok()));
         }
         if let Ok(entries) = std::fs::read_dir(&dir) {

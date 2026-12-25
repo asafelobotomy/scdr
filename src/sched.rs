@@ -108,7 +108,7 @@ pub fn set_ioprio(tid: u32, ioprio: u32) -> io::Result<()> {
 }
 
 pub fn get_oom_score_adj(pid: u32) -> io::Result<i32> {
-    let s = std::fs::read_to_string(format!("/proc/{pid}/oom_score_adj"))?;
+    let s = crate::procfs::read_small(format!("/proc/{pid}/oom_score_adj"))?;
     s.trim()
         .parse()
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "bad oom_score_adj"))

@@ -2,7 +2,33 @@
 
 use serde::Serialize;
 use std::fs;
-use std::io;
+use std::io::{self, Read};
+use std::path::Path;
+
+/// Reads a small text file from /proc or /sys in three calls (open, one
+/// read, the read that says it's over). `fs::read_to_string` asks for the
+/// size first, gets 0 for these files and then grows its buffer from 32
+/// bytes: ten calls for one `/proc/PID/status`, on every exec.
+pub fn read_small(path: impl AsRef<Path>) -> io::Result<String> {
+    String::from_utf8(read_small_bytes(path)?).map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "not UTF-8"))
+}
+
+/// [`read_small`] for files that needn't be text (`/proc/PID/cmdline`).
+pub fn read_small_bytes(path: impl AsRef<Path>) -> io::Result<Vec<u8>> {
+    let mut file = fs::File::open(path)?;
+    let mut buf = [0u8; 4096];
+    let mut out = Vec::new();
+    loop {
+        match file.read(&mut buf) {
+            // Only a 0 means the end: a seq_file may return less than was asked for.
+            Ok(0) => break,
+            Ok(n) => out.extend_from_slice(&buf[..n]),
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(out)
+}
 
 const PF_KTHREAD: u64 = 0x0020_0000;
 
@@ -19,7 +45,7 @@ pub struct Stat {
 
 impl Stat {
     pub fn read(pid: u32) -> io::Result<Self> {
-        Self::parse(&fs::read_to_string(format!("/proc/{pid}/stat"))?)
+        Self::parse(&read_small(format!("/proc/{pid}/stat"))?)
     }
 
     pub fn parse(s: &str) -> io::Result<Self> {
@@ -90,7 +116,7 @@ impl ProcInfo {
             }
         });
 
-        let cmdline = fs::read(format!("/proc/{pid}/cmdline"))
+        let cmdline = read_small_bytes(format!("/proc/{pid}/cmdline"))
             .map(|raw| {
                 raw.split(|&b| b == 0)
                     .filter(|a| !a.is_empty())
@@ -99,15 +125,9 @@ impl ProcInfo {
             })
             .unwrap_or_default();
 
-        let cgroup = fs::read_to_string(format!("/proc/{pid}/cgroup"))
-            .ok()
-            .and_then(|s| {
-                s.lines()
-                    .find_map(|l| l.strip_prefix("0::").map(str::to_owned))
-            })
-            .unwrap_or_default();
+        let cgroup = cgroup_of(pid).unwrap_or_default();
 
-        let uid = fs::read_to_string(format!("/proc/{pid}/status"))
+        let uid = read_small(format!("/proc/{pid}/status"))
             .ok()
             .and_then(|s| {
                 s.lines()
@@ -154,9 +174,15 @@ fn basename(path: &str) -> &str {
     path.rsplit(['/', '\\']).next().unwrap_or(path)
 }
 
+/// A process's cgroup (v2) path.
+pub fn cgroup_of(pid: u32) -> Option<String> {
+    let text = read_small(format!("/proc/{pid}/cgroup")).ok()?;
+    text.lines().find_map(|l| l.strip_prefix("0::").map(str::to_owned))
+}
+
 /// Reads just `/proc/PID/comm`; cheap enough for walking ancestors.
 pub fn comm(pid: u32) -> Option<String> {
-    fs::read_to_string(format!("/proc/{pid}/comm"))
+    read_small(format!("/proc/{pid}/comm"))
         .ok()
         .map(|s| s.trim_end_matches('\n').to_owned())
 }
@@ -197,6 +223,19 @@ mod tests {
         assert_eq!(st.flags, 4194560);
         assert_eq!(st.start_time, 98765);
         assert!(!st.is_kernel_thread());
+    }
+
+    #[test]
+    fn read_small_matches_a_plain_read() {
+        // Longer than one buffer, so the loop runs more than once.
+        let path = std::env::temp_dir().join(format!("scdr-read-small-{}", std::process::id()));
+        let text = "0123456789abcdef\n".repeat(700);
+        fs::write(&path, &text).unwrap();
+        assert_eq!(read_small(&path).unwrap(), text);
+        fs::remove_file(&path).unwrap();
+        let me = std::process::id();
+        assert_eq!(read_small(format!("/proc/{me}/comm")).unwrap(), fs::read_to_string(format!("/proc/{me}/comm")).unwrap());
+        assert!(read_small("/proc/0/stat").is_err());
     }
 
     #[test]

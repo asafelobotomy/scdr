@@ -4,6 +4,13 @@ use super::Service;
 use crate::system;
 
 impl Service {
+    /// New threads only matter to a realtime target (see `new_thread`):
+    /// without one, the kernel doesn't report them at all.
+    pub(super) fn sync_event_filter(&self) {
+        let realtime = self.config.profiles.values().any(|p| p.profile.sched.is_some_and(|s| s.is_realtime()));
+        crate::watcher::set_thread_forks(realtime);
+    }
+
     pub(super) fn apply_system(&mut self) {
         if self.paused {
             return;

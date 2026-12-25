@@ -3,6 +3,10 @@
 //! In-process and event driven: no BPF toolchain, no helper process. Needs
 //! CAP_NET_ADMIN; without it the daemon falls back to periodic rescans.
 
+mod filter;
+
+pub use filter::set_thread_forks;
+
 use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use tokio::sync::mpsc::UnboundedSender;
@@ -114,6 +118,7 @@ fn subscribe() -> io::Result<OwnedFd> {
     if sent < 0 {
         return Err(io::Error::last_os_error());
     }
+    filter::install(sock.as_raw_fd());
     Ok(sock)
 }
 
@@ -174,6 +179,7 @@ fn run(mut sock: OwnedFd, tx: UnboundedSender<Event>) {
                 }
                 _ => {
                     tracing::warn!("[SCDR-011] process event socket failed: {err}; reopening");
+                    filter::forget();
                     match resubscribe() {
                         Ok(s) => {
                             sock = s;
@@ -265,7 +271,7 @@ fn parse_cn_msg(p: &[u8]) -> Option<Event> {
 mod tests {
     use super::*;
 
-    fn message(what: u32, data: &[u32]) -> Vec<u8> {
+    pub(super) fn message(what: u32, data: &[u32]) -> Vec<u8> {
         let mut payload = Vec::new();
         payload.extend_from_slice(&CN_IDX_PROC.to_ne_bytes());
         payload.extend_from_slice(&CN_VAL_PROC.to_ne_bytes());

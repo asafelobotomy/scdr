@@ -45,6 +45,10 @@ fn fallback(e: &RunError, manager_running: bool) -> Fallback {
     match e {
         RunError::Spawn(_) => Fallback::Everyone,
         RunError::Failed(_) if !manager_running => Fallback::NoManager,
+        // Its socket is still there but nothing listens: the manager is
+        // stopping (logout, shutdown). `--machine` would try to start a
+        // session for a user who is leaving.
+        RunError::Failed(msg) if msg.contains("Connection refused") => Fallback::NoManager,
         RunError::Failed(_) => Fallback::ThisUser,
     }
 }
@@ -174,5 +178,10 @@ mod tests {
         // The greeter: no manager, nothing to manage, no --machine session.
         assert_eq!(fallback(&connect, false), Fallback::NoManager);
         assert_eq!(fallback(&connect, true), Fallback::ThisUser);
+        // Logging out or shutting down: the socket is left behind, the manager isn't.
+        let leaving = RunError::Failed(
+            "Failed to connect to user scope bus via local transport: Connection refused".into(),
+        );
+        assert_eq!(fallback(&leaving, true), Fallback::NoManager);
     }
 }
