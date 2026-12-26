@@ -1,5 +1,20 @@
 # Changelog
 
+## [Unreleased]
+
+- **An app, the session or a daemon is no longer held back because it ran pacman.** A profile with a low unit weight (package managers, transfers, indexers) used to lower the weights of the whole unit of whichever process matched first. On uQ that was the app that asked `pacman` or `flatpak` what is installed (oysterAV, uQ Settings, Claude's tools), the VPN daemon, and the login session's own unit with the compositor in it, each dropped to a quarter of its CPU and disk share until the command ended, and set and restored through systemd each time. A weight under 100 is now set only by the unit's own program. A program something else in the unit started keeps its own nice, policy and io values. `scdrctl explain` says when this applies.
+- **scdrd is no longer woken for threads.** The kernel reports every thread that starts, renames itself or ends; a browser does that all day. A filter on the event socket now keeps those in the kernel. Measured here with 20,000 short threads: 1.0 s of CPU and 35,000 wake-ups before, none after. New threads are still reported while a profile sets a realtime policy, which is the one case that needs them.
+- Reading a new process takes about a fifth less time (three calls per `/proc` file instead of up to ten), which is 10% less CPU for scdrd while a build starts thousands of programs.
+- systemd's short-lived helpers (`(udev-worker)`, `(sd-…)`) are never touched. Each device event at boot, or on plugging something in, was reniced with system services and logged.
+- Logging out or shutting down no longer makes scdrd try to reach a user's stopped systemd through a new login session (the `SCDR-012` and `SCDR-017` warnings in the last second of a shutdown).
+- I/O priorities are reported as working on mq-deadline disks too (the class: rt, then be, then idle), not only under bfq.
+- **scdrd rests when nothing is going on.** It checked CPU pressure and the scheduler every 2 seconds, always. The kernel now tells it when CPU pressure starts (a PSI trigger), so on a calm system it looks every 10 seconds and is back at 2 within two seconds of load, or at once when you change something. Kernels without PSI triggers keep the 2 second check.
+- **The live graphs cost nothing while closed.** scdrd collects and sends the live numbers (pressure, scx_uQ's samples) only for 30 seconds after something read them. The bar widget and the Plasma widget read them while their popup is open; closed, they no longer wake every second and the graphs show a gap for that time. The bar icon's line is level at the last known CPU pressure while the popup is closed. A program of your own that listens to `Samples` should read the property every 10 seconds or so while it shows them.
+- A compositor asked by an app to check a config file or print its version (`Hyprland --verify-config` from uQ Settings) no longer raises that app's unit for the moment it runs. A weight above 100 from a program something else in the unit started is now set 1.5 seconds after it starts, if it is still there.
+- **Windows games from Lutris, Heroic, umu, gamescope and Steam shortcuts are treated as games** wherever they are installed, without GameMode: a Windows program started through one of those, Wine's own helpers aside. Before, only Steam's library folders, emulators and GameMode games were known.
+- The `roles: 3 → audio-client` lines each time focus or audio moved are debug messages now; they were a quarter of scdrd's journal.
+- `scdrctl config show` lists the scheduler set for each power profile (`sched_ext.power.performance`, `.balanced`, `.power-saver`), and `scdrctl config set sched_ext.default` says when one of them is used instead. Before, the change was saved, reported as done, and had no effect on that power profile.
+
 ## 0.10.3 — 2026-12-23
 
 - **Screen readers say what every field is** on scdr's page in uQ Settings.

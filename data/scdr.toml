@@ -49,6 +49,11 @@ io_weight = 50
 name = [
     "systemd", "systemd-*", "dbus-daemon", "dbus-broker*", "rtkit-daemon",
     "scdrd", "gamemoded", "scx_*",
+    # systemd's short-lived helpers, which name themselves in brackets and
+    # may run from another binary (udev's workers are udevadm): demoted with
+    # system services, every device event at boot or on plugging something
+    # in was reniced and its handling slowed.
+    "(udev-worker)", "(sd-*)",
     # Userspace OOM killers must keep up when memory runs out, not be
     # demoted with other system services (systemd-oomd is covered above).
     "earlyoom", "nohang",
@@ -154,7 +159,7 @@ default = "uq"
 #   slice_us       EEVDF time slice, 100..100000 µs. Shorter means the task
 #                  preempts others sooner on wakeup (the kernel default is
 #                  ~3000 µs on 8 CPUs). Ignored while a sched_ext scheduler runs.
-#   io             "idle" | "be:0-7" | "rt:0-7" (only has an effect under bfq)
+#   io             "idle" | "be:0-7" | "rt:0-7" (under bfq; under mq-deadline the class only; ignored on none and kyber)
 #   oom_score_adj  -1000..1000
 #   uclamp_min/max 0..1024 CPU frequency hints per task. Only applied while
 #                  a CPU uses the schedutil governor.
@@ -165,6 +170,10 @@ default = "uq"
 #                  unit (a service or an app), not e.g. a compiler running in
 #                  your terminal's scope. The first matching process in a unit
 #                  sets its weights; they are restored when it goes away.
+#                  A weight under 100 (the default) is only set by the unit's
+#                  own program, never by one that something else in the unit
+#                  started (pacman run by an app or in your session): that
+#                  one keeps its nice, policy and io values alone.
 #   inherit        name of a profile to start from
 # ---------------------------------------------------------------------------
 
@@ -324,6 +333,21 @@ name = [
     "PPSSPP*", "xemu", "cemu", "Cemu", "Ryujinx", "ryujinx", "azahar", "citra*",
     "melonDS", "mgba-qt", "flycast", "mame", "ares", "snes9x-gtk", "shadps4",
     "Vita3K", "xenia_canary", "eden", "citron", "dosbox*", "scummvm",
+]
+
+# Windows games from a game launcher, wherever they are installed (the rule
+# above only knows Steam's own folders): a Windows program whose parent chain
+# holds Lutris, Heroic, umu, gamescope or Steam. Wine's own helpers aren't
+# the game. Games started another way are known through GameMode, or a rule
+# of yours.
+[[rule]]
+profile = "game"
+name = ["*.exe"]
+ancestor = ["lutris*", "heroic", "umu-run", "gamescope*", "steam", "legendary", "gogdl", "nile"]
+not_name = [
+    "services.exe", "winedevice.exe", "plugplay.exe", "explorer.exe", "rpcss.exe", "svchost.exe",
+    "conhost.exe", "start.exe", "tabtip.exe", "steam.exe", "wineboot.exe", "winemenubuilder.exe",
+    "*CrashHandler*", "*crashpad*",
 ]
 
 [[rule]]

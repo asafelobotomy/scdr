@@ -1,5 +1,7 @@
 //! Unit weights: a managed process whose profile sets `cpu_weight` or
-//! `io_weight` claims its systemd unit. The first live claimant holds it;
+//! `io_weight` claims its systemd unit. The first live claimant holds it
+//! (a weight below the default only for the unit's own program, never for
+//! a child it starts: see `sync_unit`);
 //! the unit's original weights are restored when no one does. A weight the
 //! unit already sets itself (KDE ships baloo at CPUWeight=1) is never
 //! overridden, the same way scdr leaves values other tools set on threads.
@@ -48,7 +50,13 @@ pub struct UnitQueue {
 
 impl Service {
     /// Called after a process was (re)evaluated.
-    pub(super) fn sync_unit(&mut self, pid: u32, info: &ProcInfo, profile: Option<&NamedProfile>) {
+    pub(super) fn sync_unit(
+        &mut self,
+        pid: u32,
+        info: &ProcInfo,
+        profile: Option<&NamedProfile>,
+        trigger: super::Trigger,
+    ) {
         let profile = profile.filter(|p| p.profile.has_unit_weights());
         let Some(profile) = profile else {
             self.release_units_of(pid);
@@ -57,6 +65,25 @@ impl Service {
         let (Some(id), Some(cgroup)) = (UnitId::from_cgroup(&info.cgroup), units::unit_cgroup(&info.cgroup)) else {
             return;
         };
+        // A weight below the default holds the whole unit back. That is for
+        // the program the unit runs (its parent is the manager or a launcher,
+        // outside the unit), not for something it starts in passing: an app
+        // or the login session asking pacman what is installed would be held
+        // back along with it, compositor and all. Such a child keeps its own
+        // values (nice, policy, IO class); the unit's weights stay.
+        if profile.profile.lowers_unit() && units::passing_child(&info.cgroup, info.ppid) {
+            self.release_units_of(pid);
+            return;
+        }
+        // A weight above the default from such a child waits for the re-check
+        // after its exec: a compositor asked to check a config file, or to
+        // print its version, by an app would raise that app's unit for the
+        // moment it runs. One that stays (a shell started by a launcher) gets
+        // it then.
+        let fresh = trigger == super::Trigger::Exec && self.config.system.exec_recheck_ms > 0;
+        if fresh && profile.profile.raises_unit() && units::passing_child(&info.cgroup, info.ppid) {
+            return;
+        }
         if self.unit_queue.in_flight.contains(&id) {
             return;
         }

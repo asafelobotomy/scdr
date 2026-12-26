@@ -21,4 +21,5 @@ pub mod units;
 #[rustfmt::skip]
 pub mod uq_diag;
 pub mod uq_fs;
+pub mod wake;
 pub mod watcher;

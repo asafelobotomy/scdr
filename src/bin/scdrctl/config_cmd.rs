@@ -82,7 +82,11 @@ pub(crate) async fn run(cmd: ConfigCmd) -> anyhow::Result<()> {
                 })
                 .await
             };
-            finish(json, result.await)
+            let result = result.await;
+            if result.is_ok() && !json && key == "sched_ext.default" {
+                pins_note(&how.paths);
+            }
+            finish(json, result)
         }
         ConfigCmd::Unset { key, how } => {
             let json = how.json;
@@ -100,6 +104,17 @@ pub(crate) async fn run(cmd: ConfigCmd) -> anyhow::Result<()> {
                 *doc = json!({});
                 Ok(())
             }).await)
+        }
+    }
+}
+
+/// After setting the scheduler: a power profile with one of its own keeps using that.
+fn pins_note(paths: &PathArgs) {
+    let Ok(doc) = edit::show(&paths.paths()) else { return };
+    for s in doc["settings"].as_array().into_iter().flatten() {
+        let (key, value) = (s["key"].as_str().unwrap_or_default(), s["value"].as_str().unwrap_or_default());
+        if let Some(profile) = key.strip_prefix("sched_ext.power.").filter(|_| !value.is_empty()) {
+            println!("note: on the {profile} power profile, {key} = {value} is used instead");
         }
     }
 }

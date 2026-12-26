@@ -1,6 +1,7 @@
 // SCDR panel widget: status and quick controls for scdrd, over the system
 // bus. Reads the daemon's State and Samples properties (updated through
-// PropertiesChanged, no polling) and calls Pause/Resume/SetRoleEnabled, which
+// PropertiesChanged; Samples is read every 10 s while the popup is open, which
+// keeps scdrd sending it) and calls Pause/Resume/SetRoleEnabled, which
 // polkit guards.
 // The Configure dialog (contents/config) edits scdrd's settings layer.
 
@@ -28,8 +29,9 @@ PlasmoidItem {
     readonly property bool paused: scdr !== null && scdr.paused
     property string lastError: ""
 
-    // Live graphs: three minutes of history, kept here so it keeps
-    // collecting while the popup is closed (see LiveGraphs.qml).
+    // Live graphs: three minutes of history (see LiveGraphs.qml), recorded
+    // while the popup is open. scdrd sends Samples only for 30 s after
+    // someone read it, so the popup reads it every 10 s (`watch`).
     readonly property int historyLength: 180
     readonly property var historyKeys: ["wait_max", "wait_avg", "interactive", "batch", "damped",
                                         "preempt", "perf", "cpu", "memory", "io"]
@@ -95,14 +97,32 @@ PlasmoidItem {
         push("io", state.io_pressure);
     }
 
+    // Whether the graphs show: the popup is open, or the widget sits on
+    // the desktop, where it is always laid out in full.
+    readonly property bool showing: expanded || Plasmoid.formFactor === PlasmaCore.Types.Planar
+
+    // Reading Samples tells scdrd someone is watching.
+    function watch() {
+        DBus.SystemBus.asyncCall({ service: busName, path: objectPath, iface: "org.freedesktop.DBus.Properties",
+                                   member: "Get", arguments: [busName, "Samples"] });
+    }
+    readonly property bool watching: showing && running
+    onWatchingChanged: if (watching) {
+        watch();
+    }
+
     // No uq samples (it isn't running): State only changes when a
     // value does, so record pressure on a clock, one point a second, and
     // keep uq's graphs moving with zeros.
     Timer {
         interval: 1000
         repeat: true
-        running: root.scdr !== null
+        running: root.scdr !== null && root.showing
+        property int count: 0
         onTriggered: {
+            if (++count % 10 === 0) {
+                root.watch();
+            }
             if (Date.now() - root.lastSampleAt < 3000) {
                 return;
             }
@@ -114,10 +134,10 @@ PlasmoidItem {
         }
     }
 
-    onScdrChanged: if (scdr) {
+    onScdrChanged: if (scdr && showing) {
         record(scdr);
     }
-    onSamplesChanged: if (samples) {
+    onSamplesChanged: if (samples && showing) {
         record(samples);
     }
 

@@ -191,6 +191,7 @@ impl Service {
     }
 
     pub fn startup(&mut self) {
+        self.sync_event_filter();
         self.recover_ledger();
         self.apply_system();
         self.rescan();
@@ -231,7 +232,7 @@ impl Service {
             // The leader thread exiting ends the process only once it has no
             // other threads; until then it is a zombie leader with live ones.
             Event::Exit { pid, tgid } if pid == tgid => {
-                if procfs::tids(pid).len() <= 1 {
+                if self.procs.contains_key(&pid) && procfs::tids(pid).len() <= 1 {
                     self.procs.remove(&pid);
                 }
                 None
@@ -287,6 +288,7 @@ impl Service {
     pub fn reload(&mut self, config: Config) {
         let split_off = self.config.split.enabled && !config.split.enabled;
         self.config = config;
+        self.sync_event_filter();
         if split_off {
             self.restore_split();
         }
@@ -392,7 +394,7 @@ impl Service {
         let unit_profile = matched.as_ref().map(|(_, p)| p.clone());
         self.transition(pid, &info, trigger, matched, excepted, inherit);
         let managed = matches!(self.procs[&pid].state, State::Managed(_));
-        self.sync_unit(pid, &info, unit_profile.as_ref().filter(|_| managed));
+        self.sync_unit(pid, &info, unit_profile.as_ref().filter(|_| managed), trigger);
         self.maybe_split(pid, &info, trigger);
     }
 }

@@ -145,6 +145,9 @@ pub fn offline(config: &Config, pid: u32) -> Explain {
             io: profile.profile.io_weight,
         };
         ex.unit = Some(match UnitId::from_cgroup(&info.cgroup) {
+            Some(id) if profile.profile.lowers_unit() && crate::units::passing_child(&info.cgroup, info.ppid) => format!(
+                "{id}: left as it is (another program in the unit started this one, so {want} would hold back the whole unit)"
+            ),
             Some(id) => format!("{id}: wants {want}"),
             None => "not in a systemd unit, so unit weights don't apply".into(),
         });
@@ -159,7 +162,7 @@ pub fn notes(p: &Profile) -> Vec<String> {
         let ignored = system::ioprio_ignored_on();
         if !ignored.is_empty() {
             notes.push(format!(
-                "io priority only takes effect under bfq; ignored on {}",
+                "io priority only takes effect under bfq, or mq-deadline (its class only); ignored on {}",
                 ignored.join(", ")
             ));
         }

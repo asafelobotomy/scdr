@@ -104,7 +104,7 @@ benchmark. Packaged for the AUR (`packaging/aur`).
   - the profile and what it inherits
   - original, target and current values
   - per-thread results
-  - caveats, e.g. that io priority is ignored on non-bfq disks
+  - caveats, e.g. that io priority is ignored on disks without bfq or mq-deadline
 
 ## Build and install
 

@@ -1,9 +1,9 @@
-// uQ bar widget for scdr. The icon is a small CPU glyph with a sparkline of CPU pressure (two bars
-// when paused); clicking it opens Details.qml. Everything comes from scdrd's State property on the
-// system bus, the live numbers from its Samples property; the graphs' history lives here, in the
-// bar, so it keeps collecting while the popup is closed, but only while the bar is on screen
-// (ctx.view.shown; uQ before ctx.view counts as always shown). All text goes through ctx.UqText
-// (Caption.qml); see docs/integrating.md in uQ.
+// uQ bar widget for scdr. The icon is a small CPU glyph with a line for CPU pressure (two bars when
+// paused); clicking it opens Details.qml. Everything comes from scdrd's State property on the
+// system bus, the live numbers from its Samples property. scdrd collects and sends those only while
+// someone reads them, so the graphs' history is recorded while the popup is open (`live`) and
+// rests otherwise: the icon then shows the pressure of the last State. All text goes through
+// ctx.UqText (Caption.qml); see docs/integrating.md in uQ.
 import QtQuick
 import "logic.js" as L
 
@@ -14,7 +14,6 @@ Item {
     // Whether the icon is on screen. Hidden, it neither samples nor re-reads State (uQ holds the
     // property updates back too); shown again, it reads State at once.
     readonly property bool onScreen: !ctx || !ctx.view || ctx.view.shown
-    property real hiddenAt: 0
     // The parsed State (logic.js parseState), or null before the first read.
     property var scdr: null
     readonly property bool paused: scdr !== null && scdr.paused
@@ -33,6 +32,10 @@ Item {
     // close it, not to open it again.
     property bool popupShown: false
     property real popupClosedAt: 0
+    // Whether the live graphs show. Only then does the history record, and only then is Samples
+    // read (every 10 s, which keeps scdrd sending it; see scdr's wake.rs).
+    readonly property bool live: onScreen && popupShown
+    property real restedAt: Date.now()
 
     property Component popup: Component {
         Details {
@@ -61,7 +64,7 @@ Item {
         if (problem === "scdr's state couldn't be read.")
             problem = "";
         scdr = s;
-        if (L.record(hist, s, Date.now()) > 0)
+        if (live && L.record(hist, s, Date.now()) > 0)
             revision++;
         if (pending && L.settled(pending, s)) {
             pending = null;
@@ -75,7 +78,7 @@ Item {
         if (!x || scdr === null)
             return;
         scdr = L.withSamples(scdr, x);
-        if (L.record(hist, scdr, Date.now()) > 0)
+        if (live && L.record(hist, scdr, Date.now()) > 0)
             revision++;
     }
 
@@ -150,32 +153,35 @@ Item {
             ctx.command.run("tasks-here", [], function (r) { root.tasksApp = r.code === 0; });
     }
 
-    onOnScreenChanged: {
-        if (!onScreen) {
-            hiddenAt = Date.now();
+    onOnScreenChanged: if (onScreen)
+        refresh()
+
+    // The graphs open: pad the time they rested with "no data", and read at once (which also
+    // tells scdrd to send Samples again).
+    onLiveChanged: {
+        if (!live) {
+            restedAt = Date.now();
             return;
         }
-        if (hiddenAt > 0 && L.skip(hist, Date.now() - hiddenAt) > 0)
-            revision++;
-        hiddenAt = 0;
+        L.skip(hist, Date.now() - restedAt);
+        revision++;
         refresh();
     }
 
-    // Without scx_uq samples Samples only changes when a value does: record pressure once a
-    // second (as Plasma's widget does), and re-read State now and then in case a change was missed.
-    // Only while on screen: nothing shows the history otherwise.
+    // While the graphs show. Without scx_uq samples Samples only changes when a value does:
+    // record pressure once a second (as Plasma's widget does). And read again every 10 s: scdrd
+    // sends Samples for 30 s after a read.
     Timer {
         objectName: "sampler"
         interval: 1000
         repeat: true
-        running: root.scdr !== null && root.onScreen
+        running: root.scdr !== null && root.live
         property int count: 0
         onTriggered: {
-            if (L.tick(root.hist, root.scdr, Date.now())) {
+            if (L.tick(root.hist, root.scdr, Date.now()))
                 root.revision++;
-                if (++count % 10 === 0)
-                    root.refresh();
-            }
+            if (++count % 10 === 0)
+                root.refresh();
         }
     }
     // polkit gives up on its own after a while; stop saying "waiting" by then.
@@ -208,6 +214,8 @@ Item {
             target: root
             function onRevisionChanged() { glyph.requestPaint(); }
             function onPausedChanged() { glyph.requestPaint(); }
+            function onScdrChanged() { glyph.requestPaint(); }
+            function onLiveChanged() { glyph.requestPaint(); }
         }
         onPaint: {
             var g = getContext("2d");
@@ -231,8 +239,10 @@ Item {
                 g.fillRect(11, 7, 1.75, 6);
                 return;
             }
-            // Inside: the last few seconds of CPU pressure, 0-100 %.
-            var t = L.tail(root.hist, "cpu", 9);
+            // Inside: CPU pressure, 0-100 %. The last few seconds while the graphs are open,
+            // else a level line at the last State's.
+            var now = root.scdr ? root.scdr.cpuPressure : 0;
+            var t = root.live ? L.tail(root.hist, "cpu", 9) : [now, now];
             g.strokeStyle = String(spark);
             g.lineWidth = 1.25;
             g.beginPath();

@@ -266,7 +266,8 @@ impl Service {
     pub(super) fn reevaluate(&mut self, mut pids: Vec<u32>) {
         pids.sort_unstable();
         pids.dedup();
-        // Per-process lines are debug-level for role changes; this summarises them.
+        // Debug, like the per-process lines: focus and audio move all day, and
+        // `scdrctl status` shows where things stand.
         let mut moved: BTreeMap<String, usize> = BTreeMap::new();
         for pid in pids {
             let before = self.profile_of(pid);
@@ -278,7 +279,7 @@ impl Service {
         }
         if !moved.is_empty() {
             let summary: Vec<String> = moved.iter().map(|(p, n)| format!("{n} → {p}")).collect();
-            tracing::info!("roles: {}", summary.join(", "));
+            tracing::debug!("roles: {}", summary.join(", "));
         }
     }
 
@@ -332,7 +333,7 @@ pub(super) fn cgroup_pids(cgroup: &str) -> Vec<u32> {
     let root = format!("/sys/fs/cgroup{cgroup}");
     let mut stack = vec![std::path::PathBuf::from(root)];
     while let Some(dir) = stack.pop() {
-        if let Ok(s) = std::fs::read_to_string(dir.join("cgroup.procs")) {
+        if let Ok(s) = crate::procfs::read_small(dir.join("cgroup.procs")) {
             out.extend(s.lines().filter_map(|l| l.parse::<u32>().ok()));
         }
         if let Ok(entries) = std::fs::read_dir(&dir) {

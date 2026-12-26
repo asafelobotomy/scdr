@@ -32,8 +32,8 @@ impl SchedExt {
 
 /// `None` when the kernel has no sched_ext support.
 pub fn sched_ext() -> Option<SchedExt> {
-    let state = fs::read_to_string("/sys/kernel/sched_ext/state").ok()?;
-    let ops = fs::read_to_string("/sys/kernel/sched_ext/root/ops")
+    let state = crate::procfs::read_small("/sys/kernel/sched_ext/state").ok()?;
+    let ops = crate::procfs::read_small("/sys/kernel/sched_ext/root/ops")
         .ok()
         .map(|s| s.trim().to_owned())
         .filter(|s| !s.is_empty());
@@ -79,7 +79,7 @@ pub fn pstate_picks_frequency(driver: Option<&(String, Option<String>)>) -> Opti
 
 /// `some avg10` from a /proc/pressure file (`cpu`, `memory`, `io`), in percent.
 pub fn psi_some_avg10(resource: &str) -> Option<f64> {
-    parse_psi_some_avg10(&fs::read_to_string(format!("/proc/pressure/{resource}")).ok()?)
+    parse_psi_some_avg10(&crate::procfs::read_small(format!("/proc/pressure/{resource}")).ok()?)
 }
 
 pub(crate) fn parse_psi_some_avg10(s: &str) -> Option<f64> {
@@ -136,9 +136,11 @@ pub struct Disk {
 }
 
 impl Disk {
-    /// Per-task `io` priorities only work under bfq.
+    /// Per-task `io` priorities: bfq honours the class and the level,
+    /// mq-deadline the class only (rt before be before idle). `none` and
+    /// kyber ignore them.
     pub fn honours_ioprio(&self) -> bool {
-        self.scheduler == "bfq"
+        matches!(self.scheduler.as_str(), "bfq" | "mq-deadline")
     }
 
     /// `IOWeight=` works under bfq or with iocost enabled.
@@ -147,10 +149,12 @@ impl Disk {
     }
 
     pub fn lever(&self) -> &'static str {
-        match (self.honours_ioprio(), self.iocost) {
-            (true, _) => "io priorities and IOWeight",
-            (false, true) => "IOWeight (iocost)",
-            (false, false) => "nothing: io priorities and IOWeight are ignored",
+        match (self.scheduler.as_str(), self.iocost) {
+            ("bfq", _) => "io priorities and IOWeight",
+            ("mq-deadline", true) => "io priority classes (rt, be, idle) and IOWeight (iocost)",
+            ("mq-deadline", false) => "io priority classes (rt, be, idle); IOWeight is ignored",
+            (_, true) => "IOWeight (iocost)",
+            (_, false) => "nothing: io priorities and IOWeight are ignored",
         }
     }
 }
@@ -245,5 +249,17 @@ mod tests {
             vec![("259:0".to_owned(), true), ("8:0".to_owned(), false)]
         );
         assert!(super::parse_iocost_qos("").is_empty());
+    }
+
+    #[test]
+    fn levers_per_disk_scheduler() {
+        let disk = |scheduler: &str, iocost| super::Disk { name: "x".into(), dev: "1:0".into(), scheduler: scheduler.into(), iocost };
+        assert!(disk("bfq", false).honours_ioprio() && disk("bfq", false).honours_io_weight());
+        // mq-deadline serves rt, then be, then idle requests; it has no weights of its own.
+        assert!(disk("mq-deadline", false).honours_ioprio() && !disk("mq-deadline", false).honours_io_weight());
+        assert!(disk("mq-deadline", false).lever().starts_with("io priority classes"));
+        assert!(!disk("none", false).honours_ioprio() && !disk("kyber", true).honours_ioprio());
+        assert_eq!(disk("none", true).lever(), "IOWeight (iocost)");
+        assert!(disk("none", false).lever().starts_with("nothing"));
     }
 }

@@ -95,6 +95,22 @@ pub fn unit_cgroup(cgroup: &str) -> Option<String> {
     Some(format!("/{}", parts[..=at].join("/")))
 }
 
+/// Whether a process was started by another program of its own unit: an app
+/// checking for updates with pacman, a daemon running a helper, a command
+/// typed in a terminal. `parent_cgroup` is its parent's cgroup, if readable.
+/// A unit's own program is started by its manager or a launcher, from outside.
+pub fn started_inside(cgroup: &str, parent_cgroup: Option<&str>) -> bool {
+    match (unit_cgroup(cgroup), parent_cgroup.and_then(unit_cgroup)) {
+        (Some(own), Some(parent)) => own == parent,
+        _ => false,
+    }
+}
+
+/// [`started_inside`] for a live process, reading its parent's cgroup.
+pub fn passing_child(cgroup: &str, ppid: u32) -> bool {
+    started_inside(cgroup, crate::procfs::cgroup_of(ppid).as_deref())
+}
+
 impl fmt::Display for UnitId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.user {
@@ -256,6 +272,18 @@ mod tests {
             Weights { cpu: None, io: Some(200) }
         );
         assert_eq!(parse_show("CPUWeight=\n").unwrap(), Weights::default());
+        // An app's own process (started by the launcher) against what it runs.
+        let app = "/user.slice/user-1000.slice/user@1000.service/app.slice/app-uq-oysterav-1f.scope";
+        let manager = "/user.slice/user-1000.slice/user@1000.service/init.scope";
+        assert!(!started_inside(app, Some(manager)));
+        assert!(!started_inside(app, Some("/user.slice/user-1000.slice/user@1000.service/session.slice/uqd.service")));
+        assert!(started_inside(app, Some(app)));
+        assert!(started_inside(&format!("{app}/sub"), Some(app)), "a delegated sub-cgroup is the same unit");
+        assert!(started_inside("/system.slice/tailscaled.service", Some("/system.slice/tailscaled.service")));
+        assert!(!started_inside("/system.slice/fwupd.service", Some("/init.scope")));
+        // The parent is gone (the child was handed to the manager), or not in a unit.
+        assert!(!started_inside(app, None));
+        assert!(!started_inside("/", Some("/")));
         let idle = parse_show("CPUWeight=idle\nIOWeight=[not set]\n").unwrap();
         assert_eq!(idle, Weights { cpu: Some(IDLE), io: None });
         assert_eq!(idle.to_string(), "CPUWeight=idle IOWeight=default");

@@ -71,7 +71,8 @@ Item {
             h.fake.commands = Object.assign({}, h.fake.commands, { "config": { code: 0, output: h.configDoc({ "system.iocost": { value: true, source: "you" } }) } });
             h.fake.change("config");
             tryVerify(() => h.findNamed("pref-system.iocost").checked);
-            verify(h.findLabel("Set here · now On") !== null);
+            // The save may still be on its way ("Saving…").
+            tryVerify(() => h.findLabel("Set here · now On") !== null);
         }
 
         function test_a_number_and_a_list_are_written_as_text() {
