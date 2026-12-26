@@ -13,6 +13,7 @@
 - A compositor asked by an app to check a config file or print its version (`Hyprland --verify-config` from uQ Settings) no longer raises that app's unit for the moment it runs. A weight above 100 from a program something else in the unit started is now set 1.5 seconds after it starts, if it is still there.
 - **Windows games from Lutris, Heroic, umu, gamescope and Steam shortcuts are treated as games** wherever they are installed, without GameMode: a Windows program started through one of those, Wine's own helpers aside. Before, only Steam's library folders, emulators and GameMode games were known.
 - The `roles: 3 → audio-client` lines each time focus or audio moved are debug messages now; they were a quarter of scdrd's journal.
+- `scdrctl config show` lists the scheduler set for each power profile (`sched_ext.power.performance`, `.balanced`, `.power-saver`), and `scdrctl config set sched_ext.default` says when one of them is used instead. Before, the change was saved, reported as done, and had no effect on that power profile.
 
 ## 0.10.3 — 2026-12-23
 

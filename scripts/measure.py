@@ -49,7 +49,8 @@ def cpu(secs):
     uq = None
     try:
         s = json.load(open("/run/scx_uq/stats"))
-        uq = {"mode": s.get("mode"), "last": (s.get("samples") or [None])[-1]}
+        last = (s.get("samples") or [None])[-1]
+        uq = {"mode": (last or {}).get("mode"), "last": last}
     except (OSError, ValueError):
         pass
     return {"test": "cpu", "load_procs": n, "wakeups": len(late), "p50_us": round(pct(late, 50)),
