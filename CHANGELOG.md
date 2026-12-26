@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## 0.10.5 — 2026-12-26
+
+- The files that build and check scdr are updated. Nothing changes in how it looks or works.
+
 ## 0.10.4 — 2026-12-26
 
 - **An app, the session or a daemon is no longer held back because it ran pacman.** A profile with a low unit weight (package managers, transfers, indexers) used to lower the weights of the whole unit of whichever process matched first. On uQ that was the app that asked `pacman` or `flatpak` what is installed (oysterAV, uQ Settings, Claude's tools), the VPN daemon, and the login session's own unit with the compositor in it, each dropped to a quarter of its CPU and disk share until the command ended, and set and restored through systemd each time. A weight under 100 is now set only by the unit's own program. A program something else in the unit started keeps its own nice, policy and io values. `scdrctl explain` says when this applies.
