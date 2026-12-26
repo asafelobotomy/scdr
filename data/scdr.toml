@@ -335,6 +335,21 @@ name = [
     "Vita3K", "xenia_canary", "eden", "citron", "dosbox*", "scummvm",
 ]
 
+# Windows games from a game launcher, wherever they are installed (the rule
+# above only knows Steam's own folders): a Windows program whose parent chain
+# holds Lutris, Heroic, umu, gamescope or Steam. Wine's own helpers aren't
+# the game. Games started another way are known through GameMode, or a rule
+# of yours.
+[[rule]]
+profile = "game"
+name = ["*.exe"]
+ancestor = ["lutris*", "heroic", "umu-run", "gamescope*", "steam", "legendary", "gogdl", "nile"]
+not_name = [
+    "services.exe", "winedevice.exe", "plugplay.exe", "explorer.exe", "rpcss.exe", "svchost.exe",
+    "conhost.exe", "start.exe", "tabtip.exe", "steam.exe", "wineboot.exe", "winemenubuilder.exe",
+    "*CrashHandler*", "*crashpad*",
+]
+
 [[rule]]
 profile = "package-manager"
 name = ["pacman", "paru", "yay", "pamac*", "makepkg", "flatpak", "fwupd*"]

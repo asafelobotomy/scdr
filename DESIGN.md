@@ -33,7 +33,7 @@ power profile, pressure), using the levers today's kernels actually have.
 | Affinity | `sched_setaffinity` | Only from explicit rules, using topology aliases (`p-cores`, `e-cores`, `x3d-cache`, `llc-N`). |
 | Global EEVDF | debugfs `sched/base_slice_ns`, `sched/preempt` | `preempt` can be none, voluntary, full or lazy (`PREEMPT_DYNAMIC`). |
 | sched_ext | `/sys/kernel/sched_ext/state`; `scx_uq.service` | While a BPF scheduler is loaded, slice and uclamp may be ignored. The applier must check which scheduler is active. |
-| Pressure | `/proc/pressure/{cpu,io,memory}` | CPU `some avg10` is sampled every 2 s and drives the background role. Memory and io are only reported: lowering weights shares CPU and disk time, it doesn't free memory. PSI poll triggers would remove the sampling. |
+| Pressure | `/proc/pressure/{cpu,io,memory}` | CPU `some avg10` drives the background role: sampled every 2 s while there is pressure, and every 10 s otherwise, with a PSI trigger on `/proc/pressure/cpu` (half of `[pressure] high` stalled within 2 s) to say when it starts (`src/bin/scdrd/pace.rs`). Memory and io are only reported: lowering weights shares CPU and disk time, it doesn't free memory. |
 | Process events | netlink `CN_PROC` (fork, exec, comm, exit) | In-process. No bcc, no Python. Use a pidfd to avoid PID-reuse races. |
 
 ## 3. Architecture
@@ -141,7 +141,7 @@ bring in the CachyOS game list (about 13.5k entries) without curating it by hand
    per-power-profile overrides from power-profiles-daemon.
 4. **System policy** (done; scx_loader replaced by scx_uq modes in 0.9.0). scx_loader integration with hand-override back-off,
    EEVDF base slice / preempt per power profile, PSI-driven background role
-   (sampled every 2 s, with hysteresis and a minimum hold between switches).
+   (sampled every 2 s under pressure, with hysteresis and a minimum hold between switches).
 5. **Ecosystem** (done). `scdrctl import ananicy|system76`; Hyprland, niri and
    GNOME Shell foreground sources; `scdrctl bench` (wake-up latency under load);
    AUR `scdr` / `scdr-git` PKGBUILDs sharing `packaging/install.sh`; MPL-2.0.
@@ -153,8 +153,9 @@ A Plasma 6 panel widget (`data/plasmoid`), pure QML on Plasma's D-Bus QML
 module: it binds to the daemon's `State` property (a JSON summary, emitted
 through PropertiesChanged when it changes, at most every 2 s, but not for a
 change to its pressure numbers alone) and `Samples` (the live graphs'
-pressure numbers and scx_uq samples, signalled on their own so a client
-showing only the summary isn't sent it every tick), and calls
+pressure numbers and scx_uq samples, signalled on their own, and only for
+30 s after a read of the property: a live view reads it every 10 s while
+it is open, see `src/wake.rs`), and calls
 `Pause`, `Resume` and `SetRoleEnabled`. Those, and `Reload`, need root or
 polkit's `org.scdr.control` (`auth_admin_keep`); pause and role switches
 persist in `/var/lib/scdr/runtime.json`.

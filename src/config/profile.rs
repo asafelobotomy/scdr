@@ -57,6 +57,11 @@ impl Profile {
     pub fn lowers_unit(&self) -> bool {
         [self.cpu_weight, self.io_weight].into_iter().flatten().any(|w| w < 100)
     }
+
+    /// Whether its unit weights put the unit ahead of others.
+    pub fn raises_unit(&self) -> bool {
+        self.cpu_weight.is_some_and(|w| w > 100) || self.io_weight.is_some_and(|w| w > 100)
+    }
 }
 
 /// `nice` values the kernel accepts.

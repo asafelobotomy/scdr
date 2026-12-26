@@ -179,7 +179,9 @@ Item {
         function test_reads_state_and_history() {
             var w = loader.item;
             compare(w.scheduler.name, "scx_uQ");
-            compare(w.hist.lastSeq, 2);
+            compare(w.hist.lastSeq, 0, "nothing is recorded while the graphs are closed");
+            openPopup();
+            tryCompare(w.hist, "lastSeq", 2);
             compare(w.hist.data.wait_max[w.hist.length - 1], 2.5);
             compare(w.hist.data.cpu[w.hist.length - 1], 12.5);
             // The same samples again add nothing; a new one is appended.
@@ -199,6 +201,8 @@ Item {
         // scdrd with Samples: State has no samples and isn't re-sent for pressure alone.
         function test_follows_samples() {
             var w = loader.item;
+            openPopup();
+            tryCompare(w.hist, "lastSeq", 2);
             var rev = w.revision;
             fake.emit(root.stateDoc({ uq: undefined }));
             compare(w.revision, rev);
@@ -214,23 +218,34 @@ Item {
             tryVerify(function () { return w.scdr.cpuPressure === 55; });
         }
 
-        // Hidden, it neither samples nor reads; shown again, it reads at once and pads the gap.
-        function test_rests_while_hidden() {
+        // The graphs closed, it neither records nor reads Samples again (scdrd then stops
+        // sending it); opened, it reads at once, pads the gap and reads every 10 s.
+        function test_rests_while_the_graphs_are_closed() {
             var w = loader.item;
             var sampler = findChild(w, "sampler");
-            verify(sampler.running);
-            view.shown = false;
-            verify(!w.onScreen);
+            verify(!w.live);
             verify(!sampler.running);
+            var rev = w.revision;
+            fake.emitSamples(samplesDoc({ uq: [{ seq: 3, interactive: 7 }] }));
+            compare(w.revision, rev);
+            compare(w.scdr.cpuPressure, 40, "the icon's level follows what does arrive");
             fake.calls = [];
-            w.hiddenAt = Date.now() - 5000;
-            var cpu = w.hist.data.cpu.slice();
-            view.shown = true;
+            w.restedAt = Date.now() - 5000;
+            openPopup();
+            verify(w.live);
             verify(sampler.running);
             compare(fake.calls.length, 1);
             compare(fake.calls[0].method, "get");
-            compare(w.hist.data.cpu[w.hist.length - 6], cpu[cpu.length - 1]);
             compare(w.hist.data.cpu.slice(-5), [0, 0, 0, 0, 0]);
+            tryVerify(function () { return !w.getting; });
+            fake.calls = [];
+            for (var i = 0; i < 10; i++)
+                sampler.triggered();
+            compare(fake.calls.length, 1, "one read every 10 s keeps Samples coming");
+            // The bar hidden behind a fullscreen window: closed or not, it rests.
+            view.shown = false;
+            verify(!w.live);
+            verify(!sampler.running);
         }
 
         // Loaded while hidden: no read until it shows.
@@ -249,7 +264,7 @@ Item {
         function test_popup_shows_state() {
             var p = openPopup();
             compare(walk(p, "scheduler").text, "scx_uQ");
-            verify(walk(p, "wait-graph").visible);
+            tryVerify(function () { return walk(p, "wait-graph").visible; });
             verify(walk(p, "pressure-graph").visible);
             compare(walk(p, "pause").text, "Pause");
             verify(walk(p, "role-background") !== null);

@@ -138,7 +138,10 @@ impl Service {
             self.reevaluate(pids);
         }
         self.write_hints();
-        self.read_uq_stats();
+        // Only the live graphs use them.
+        if crate::wake::watched() {
+            self.read_uq_stats();
+        }
     }
 
     /// The samples uq wrote since the last tick, for the widget.

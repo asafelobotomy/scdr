@@ -29,6 +29,8 @@ Process scheduling and priority daemon (`scdrd`) and control tool (`scdrctl`) fo
 - scdrd exits 3 (no restart) while ananicy-cpp or system76-scheduler runs (`src/rivals.rs`); `--dry-run` skips the check.
 - Unit weights below 100 are claimed only by a unit's own program (parent outside the unit), never by a child it starts (`units::passing_child`, `Service::sync_unit`): pacman run by an app or the session must not drag the whole unit down. Weights of 100 and over are still claimed by any matching process (the compositor sits under a wrapper in the session scope).
 - The proc connector socket has a classic BPF filter (`src/watcher/filter.rs`) that drops thread comm/exit events and, unless a profile sets a realtime policy, thread forks. An event type scdr starts to use must be let through there too.
+- scdrd's tick rests at 10 s when nothing is going on (`src/bin/scdrd/pace.rs`). Anything new the tick must act on quickly calls `wake::kick()`; `authorize` already does for every guarded D-Bus method. `Samples` is collected and signalled only for 30 s after a read (`wake::reader`), so a live view must read it again every 10 s.
+- A PSI trigger line must be written with its NUL: the kernel cuts the last byte.
 - The session agent follows logind's `LockedHint` (`src/agent/lock.rs`) and sends `SetForeground(0)` while locked, so nothing stays boosted behind the lock screen.
 
 - With scx_uq running and announcing `/run/scx_uq/api`, scdrd writes focus hints to `/run/scdr/uq-hints` and its foreground/background roles step aside (`src/service/scx_uq.rs`, `scx_uq/src/hints.h`, `uq.focus.h`).

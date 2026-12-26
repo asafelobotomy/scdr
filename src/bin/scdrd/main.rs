@@ -1,5 +1,6 @@
 //! scdrd: the SCDR daemon.
 
+mod pace;
 mod peers;
 
 use anyhow::Context;
@@ -151,7 +152,7 @@ async fn main() -> anyhow::Result<()> {
         Some(conn) => peers::follow_power_profiles(conn, &service, ppd_tx.clone()).await,
         None => false,
     };
-    let mut ppd_retry = 0u32;
+    let mut ppd_tried = Instant::now();
 
     let rescan_interval = |secs: u64, polling: bool| match (secs, polling) {
         (0, false) => None,
@@ -165,11 +166,12 @@ async fn main() -> anyhow::Result<()> {
     // Exec re-checks all use the same delay, so a FIFO queue stays ordered.
     let mut rechecks: VecDeque<(Instant, u32, u64)> = VecDeque::new();
 
-    // Pressure sampling and scheduler policy run on a short tick, which also
-    // publishes the State property when it changes.
+    // Pressure sampling and scheduler policy run on a tick, which also
+    // publishes the State property when it changes: every 2 s while
+    // something is going on, every 10 s otherwise (see pace.rs).
     let mut policy = Policy::default();
     let mut last_state = Published::default();
-    let mut tick = tokio::time::interval(Duration::from_secs(2));
+    let mut pace = pace::Pace::new(service.lock().unwrap().config.pressure.high);
 
     let mut hup = signal(SignalKind::hangup())?;
     let mut term = signal(SignalKind::terminate())?;
@@ -181,6 +183,7 @@ async fn main() -> anyhow::Result<()> {
             let _ = job_tx.send(job);
         }
         let recheck_at = rechecks.front().map(|r| r.0).unwrap_or_else(far);
+        let tick_at = pace.next;
         tokio::select! {
             Some(ev) = events.recv() => {
                 let mut svc = service.lock().unwrap();
@@ -232,10 +235,12 @@ async fn main() -> anyhow::Result<()> {
                 // power-profiles-daemon went away: look for it again on the tick.
                 None => ppd_following = false,
             },
-            _ = tick.tick() => {
+            _ = scdr::wake::kicked() => pace.hurry(),
+            _ = pace.pressure() => pace.hurry(),
+            _ = sleep_until(tick_at) => {
                 // power-profiles-daemon may come up after us: look again every 30 s.
-                ppd_retry += 1;
-                if !ppd_following && ppd_retry % 15 == 0 {
+                if !ppd_following && ppd_tried.elapsed() >= Duration::from_secs(30) {
+                    ppd_tried = Instant::now();
                     if let Some(conn) = &bus {
                         ppd_following = peers::follow_power_profiles(conn, &service, ppd_tx.clone()).await;
                     }
@@ -248,6 +253,9 @@ async fn main() -> anyhow::Result<()> {
                 if let Some(conn) = &bus {
                     publish_state(conn, &service, &mut last_state).await;
                 }
+                let svc = service.lock().unwrap();
+                pace.set_high(svc.config.pressure.high);
+                pace.ticked(svc.cpu_pressure().1 || scdr::wake::watched());
             }
             _ = hup.recv() => {
                 match Config::load(&paths) {

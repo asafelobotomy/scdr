@@ -394,7 +394,7 @@ impl Service {
         let unit_profile = matched.as_ref().map(|(_, p)| p.clone());
         self.transition(pid, &info, trigger, matched, excepted, inherit);
         let managed = matches!(self.procs[&pid].state, State::Managed(_));
-        self.sync_unit(pid, &info, unit_profile.as_ref().filter(|_| managed));
+        self.sync_unit(pid, &info, unit_profile.as_ref().filter(|_| managed), trigger);
         self.maybe_split(pid, &info, trigger);
     }
 }

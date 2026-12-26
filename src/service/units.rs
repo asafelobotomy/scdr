@@ -50,7 +50,13 @@ pub struct UnitQueue {
 
 impl Service {
     /// Called after a process was (re)evaluated.
-    pub(super) fn sync_unit(&mut self, pid: u32, info: &ProcInfo, profile: Option<&NamedProfile>) {
+    pub(super) fn sync_unit(
+        &mut self,
+        pid: u32,
+        info: &ProcInfo,
+        profile: Option<&NamedProfile>,
+        trigger: super::Trigger,
+    ) {
         let profile = profile.filter(|p| p.profile.has_unit_weights());
         let Some(profile) = profile else {
             self.release_units_of(pid);
@@ -67,6 +73,15 @@ impl Service {
         // values (nice, policy, IO class); the unit's weights stay.
         if profile.profile.lowers_unit() && units::passing_child(&info.cgroup, info.ppid) {
             self.release_units_of(pid);
+            return;
+        }
+        // A weight above the default from such a child waits for the re-check
+        // after its exec: a compositor asked to check a config file, or to
+        // print its version, by an app would raise that app's unit for the
+        // moment it runs. One that stays (a shell started by a launcher) gets
+        // it then.
+        let fresh = trigger == super::Trigger::Exec && self.config.system.exec_recheck_ms > 0;
+        if fresh && profile.profile.raises_unit() && units::passing_child(&info.cgroup, info.ppid) {
             return;
         }
         if self.unit_queue.in_flight.contains(&id) {

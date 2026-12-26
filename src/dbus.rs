@@ -49,6 +49,7 @@ impl Daemon {
     }
 
     fn status(&self) -> String {
+        crate::wake::reader();
         let st = self.service.lock().unwrap().status();
         serde_json::to_string(&st).unwrap_or_default()
     }
@@ -87,6 +88,7 @@ impl Daemon {
     ) -> zbus::fdo::Result<()> {
         let (uid, sender) = caller(&header, conn).await?;
         let mut svc = self.service.lock().unwrap();
+        crate::wake::kick();
         svc.set_games(uid, &sender, pids).map_err(zbus::fdo::Error::InvalidArgs)
     }
 
@@ -103,9 +105,11 @@ impl Daemon {
     }
 
     /// The live graphs' numbers: pressure and scx_uq's latest samples.
-    /// Signalled when they change, up to every 2 s.
+    /// Signalled when they change, up to every 2 s, for 30 s after each
+    /// read: a live view reads it again while it is open (see `wake`).
     #[zbus(property)]
     fn samples(&self) -> String {
+        crate::wake::reader();
         serde_json::to_string(&self.service.lock().unwrap().widget_samples()).unwrap_or_default()
     }
 
@@ -268,6 +272,8 @@ async fn settings_json(d: &Daemon, _conn: &zbus::Connection) -> zbus::fdo::Resul
 /// show an authentication dialog.
 async fn authorize(header: &Header<'_>, conn: &zbus::Connection) -> zbus::fdo::Result<()> {
     let (uid, sender) = caller(header, conn).await?;
+    // Whatever follows changes what the tick acts on.
+    crate::wake::kick();
     if uid == 0 {
         return Ok(());
     }
@@ -294,6 +300,7 @@ async fn authorize(header: &Header<'_>, conn: &zbus::Connection) -> zbus::fdo::R
         .or_else(|_| body.deserialize::<Result3>())
         .map_err(|e| zbus::fdo::Error::Failed(format!("polkit reply: {e}")))?;
     if authorized {
+        crate::wake::kick();
         Ok(())
     } else {
         Err(zbus::fdo::Error::AccessDenied(format!("not authorized for {POLKIT_ACTION}")))
@@ -329,7 +336,7 @@ pub async fn publish_state(conn: &zbus::Connection, service: &Arc<Mutex<Service>
         (svc.widget_state(), svc.widget_samples())
     };
     let state_due = last.state.as_ref().is_none_or(|l| state.differs_beyond_live(l));
-    let samples_due = last.samples.as_ref() != Some(&samples);
+    let samples_due = crate::wake::watched() && last.samples.as_ref() != Some(&samples);
     if !state_due && !samples_due {
         return;
     }
@@ -347,7 +354,9 @@ pub async fn publish_state(conn: &zbus::Connection, service: &Arc<Mutex<Service>
         let _ = daemon.state_changed(iface.signal_emitter()).await;
     }
     if samples_due {
+        crate::wake::own_read(true);
         let _ = daemon.samples_changed(iface.signal_emitter()).await;
+        crate::wake::own_read(false);
     }
 }
 
