@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## 0.10.4 — 2026-12-26
+
 - **An app, the session or a daemon is no longer held back because it ran pacman.** A profile with a low unit weight (package managers, transfers, indexers) used to lower the weights of the whole unit of whichever process matched first. On uQ that was the app that asked `pacman` or `flatpak` what is installed (oysterAV, uQ Settings, Claude's tools), the VPN daemon, and the login session's own unit with the compositor in it, each dropped to a quarter of its CPU and disk share until the command ended, and set and restored through systemd each time. A weight under 100 is now set only by the unit's own program. A program something else in the unit started keeps its own nice, policy and io values. `scdrctl explain` says when this applies.
 - **scdrd is no longer woken for threads.** The kernel reports every thread that starts, renames itself or ends; a browser does that all day. A filter on the event socket now keeps those in the kernel. Measured here with 20,000 short threads: 1.0 s of CPU and 35,000 wake-ups before, none after. New threads are still reported while a profile sets a realtime policy, which is the one case that needs them.
 - Reading a new process takes about a fifth less time (three calls per `/proc` file instead of up to ten), which is 10% less CPU for scdrd while a build starts thousands of programs.

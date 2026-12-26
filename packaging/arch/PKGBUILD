@@ -9,7 +9,7 @@
 
 pkgbase=scdr
 pkgname=('scdr' 'scx-uq')
-pkgver=0.10.3
+pkgver=0.10.4
 pkgrel=1
 pkgdesc="Process scheduling and priority daemon for EEVDF and sched_ext kernels"
 arch=('x86_64' 'aarch64')
