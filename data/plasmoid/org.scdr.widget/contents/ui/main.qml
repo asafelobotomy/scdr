@@ -97,12 +97,17 @@ PlasmoidItem {
         push("io", state.io_pressure);
     }
 
+    // Whether the graphs show: the popup is open, or the widget sits on
+    // the desktop, where it is always laid out in full.
+    readonly property bool showing: expanded || Plasmoid.formFactor === PlasmaCore.Types.Planar
+
     // Reading Samples tells scdrd someone is watching.
     function watch() {
         DBus.SystemBus.asyncCall({ service: busName, path: objectPath, iface: "org.freedesktop.DBus.Properties",
                                    member: "Get", arguments: [busName, "Samples"] });
     }
-    onExpandedChanged: if (expanded && running) {
+    readonly property bool watching: showing && running
+    onWatchingChanged: if (watching) {
         watch();
     }
 
@@ -112,7 +117,7 @@ PlasmoidItem {
     Timer {
         interval: 1000
         repeat: true
-        running: root.scdr !== null && root.expanded
+        running: root.scdr !== null && root.showing
         property int count: 0
         onTriggered: {
             if (++count % 10 === 0) {
@@ -129,10 +134,10 @@ PlasmoidItem {
         }
     }
 
-    onScdrChanged: if (scdr && expanded) {
+    onScdrChanged: if (scdr && showing) {
         record(scdr);
     }
-    onSamplesChanged: if (samples && expanded) {
+    onSamplesChanged: if (samples && showing) {
         record(samples);
     }
 
