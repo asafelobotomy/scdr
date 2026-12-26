@@ -1,0 +1,62 @@
+# Checks for a CirrusUX server that keeps this repository (CirrusUX docs/BUILDS.md).
+# Written from .github/workflows/ci.yml: each job there is a step here, run one
+# after another. Steps marked root install packages, so the server needs BUILD_ROOT=yes.
+timeout: 60m   # the jobs' own limits add up to more; raise BUILD_MAX_MINUTES on the server to go higher
+cache: true
+git: true
+steps:
+  # Dependency advisories
+  - name: deny
+    image: rust:1
+    env:
+      CARGO_HOME: /cache/cargo
+      RUSTUP_HOME: /usr/local/rustup
+    commands:
+      - export PATH="/usr/local/cargo/bin:$CARGO_HOME/bin:$PATH"
+      - |
+        # cargo-deny
+        cargo install --locked cargo-deny --root /cache/tools
+        /cache/tools/bin/cargo-deny check advisories
+  - name: test
+    image: rust:1
+    root: true
+    env:
+      CARGO_HOME: /cache/cargo
+      RUSTUP_HOME: /usr/local/rustup
+    commands:
+      - export PATH="/usr/local/cargo/bin:$CARGO_HOME/bin:$PATH"
+      - rustup component add clippy
+      - scripts/check-uq-native.sh
+      - scripts/check-loc.sh
+      - scripts/check-uq-nav.sh
+      - cargo clippy --locked --all-targets -- -D warnings
+      - apt-get install -y --no-install-recommends dbus-daemon
+      - |
+        (
+        export SCDR_TEST_DBUS=1
+        cargo test --locked
+        )
+  # uQ Settings page (uQ's shared app-page-check workflow, written out)
+  - name: uq-page
+    image: archlinux:latest
+    root: true
+    env:
+      UQ_TAG: v0.3.85
+      CARGO_HOME: /cache/cargo
+    commands:
+      - pacman -Syu --noconfirm --needed base-devel git rust nodejs libxkbcommon qt6-declarative
+      - node --test 'tests/uq/*.test.mjs'
+      - |
+        QML_XHR_ALLOW_FILE_READ=1 QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -import tests/uq/stub -input tests/uq
+      - |
+        # The repo's own check
+        bash -euo pipefail <<'CIRRUS_SH'
+        sh tests/uq/install_test.sh
+        CIRRUS_SH
+      - |
+        # uqctl of that uQ release, built once and kept in the cache
+        [ -x "/cache/uq-$UQ_TAG/bin/uqctl" ] || cargo install --locked --git https://github.com/asafelobotomy/uq --tag "$UQ_TAG" uqctl --root "/cache/uq-$UQ_TAG"
+      - |
+        out=$("/cache/uq-$UQ_TAG/bin/uqctl" integrations check --no-programs uq/)
+        echo "$out"
+        case "$out" in ok:*) ;; *) echo "uqctl did not say ok"; exit 1 ;; esac
