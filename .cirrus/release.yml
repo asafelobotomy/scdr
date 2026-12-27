@@ -1,0 +1,125 @@
+# The release, for a CirrusUX server that keeps this repository (CirrusUX docs/BUILDS.md).
+# Written from .github/workflows/release.yml. A tag v* builds it; when it passes, the server
+# publishes what it kept as a GitHub release of the tag, with its own token, so no step here
+# holds one. It needs Copies to GitHub turned on for this repository, and BUILD_ROOT=yes.
+# Copies must be "once all builds pass" or "whatever the builds say", so the tag reaches GitHub in time.
+# aur/ and aur-bin/ are kept for you to push to the AUR by hand; they are not release files.
+#
+# To check before relying on it:
+#  - release: downloaded an artifact into `release`; here the files are where the earlier step left them
+#  - the release's notes came from release/notes.md; if the build keeps that file, name it under release: notes:
+#  - release: the commands that made the release with `gh` are gone, since the server publishes what is kept; anything else they did (a tag, a pull request, release notes) is gone with them
+tags:
+  - v*
+timeout: 30m
+git: true
+sources:
+  - repo: uq
+    path: deps/uq
+artifacts:
+  - dist
+  - notes.md
+  - aur
+  - aur-bin
+release:
+  title: "scdr {version}"
+  files:
+    - dist
+    - notes.md
+steps:
+  - name: build
+    image: archlinux:latest
+    root: true
+    env:
+      GITHUB_STEP_SUMMARY: /dev/null
+    commands:
+      - |
+        # A step below takes the checksum of GitHub's own archive of the tag, so wait for the tag there
+        n=0; until curl -fsL -o /dev/null "https://github.com/asafelobotomy/scdr/archive/refs/tags/$CIRRUS_REF.tar.gz"; do n=$((n+1)); [ "$n" -lt 80 ] || { echo "the tag $CIRRUS_REF did not reach GitHub in 20 minutes: is Copies to GitHub on for this repository?"; exit 1; }; sleep 15; done
+      - pacman -Syu --noconfirm --needed base-devel git rust clang bpf libbpf libelf zlib
+      - git config --global --add safe.directory "/workspace"
+      - |
+        # Check the tag matches the version
+        (
+        export TAG="$CIRRUS_REF"
+        version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+        if [ "$TAG" != "v$version" ]; then
+          echo "::error::Tag $TAG does not match Cargo.toml version $version (want v$version)."
+          exit 1
+        fi
+        pkgver=$(sed -n 's/^pkgver=//p' packaging/aur/scdr/PKGBUILD)
+        if [ "$pkgver" != "$version" ]; then
+          echo "::error::packaging/aur/scdr/PKGBUILD pkgver $pkgver does not match $version."
+          exit 1
+        fi
+        echo "version=$version" >>/workspace/.cirrus-out
+        )
+      - |
+        # Clippy and tests
+        cargo clippy --locked --all-targets -- -D warnings
+        cargo test --locked
+      - |
+        # Create the source archive
+        (
+        export VERSION="$(grep -m1 ^version= /workspace/.cirrus-out | cut -d= -f2-)"
+        mkdir dist
+        git archive --format=tar.gz --prefix="scdr-$VERSION/" -o "dist/scdr-$VERSION.tar.gz" HEAD
+        (cd dist && sha256sum "scdr-$VERSION.tar.gz" >"scdr-$VERSION.tar.gz.sha256")
+        cat "dist/scdr-$VERSION.tar.gz.sha256"
+        )
+      - |
+        # Build the AUR package from the archive
+        (
+        export VERSION="$(grep -m1 ^version= /workspace/.cirrus-out | cut -d= -f2-)"
+        sum=$(cut -d' ' -f1 "dist/scdr-$VERSION.tar.gz.sha256")
+        mkdir -p aur/scdr
+        sed "s|^sha256sums=('SKIP')$|sha256sums=('$sum')|" packaging/aur/scdr/PKGBUILD >aur/scdr/PKGBUILD
+        grep -q "^sha256sums=('$sum')$" aur/scdr/PKGBUILD
+        cp packaging/aur/scdr/scdr.install packaging/aur/scdr/scx-uq.install aur/scdr/
+        useradd -m builder
+        mkdir -p build && cp aur/scdr/* "dist/scdr-$VERSION.tar.gz" build/
+        chown -R builder:builder aur build
+        su builder -c "cd '/workspace/aur/scdr' && makepkg --printsrcinfo >.SRCINFO"
+        if bpftool btf dump file /sys/kernel/btf/vmlinux format c 2>/dev/null | grep -q 'struct sched_ext_ops {'; then
+          su builder -c "cd '/workspace/build' && makepkg --nodeps --nocheck --noconfirm"
+          ls -l build/*.pkg.tar.zst
+        else
+          echo "::warning::The runner's kernel ($(uname -r)) has no sched_ext BTF: skipped the test build of the AUR packages."
+        fi
+        )
+      - |
+        # Write the release notes
+        (
+        export VERSION="$(grep -m1 ^version= /workspace/.cirrus-out | cut -d= -f2-)"
+        sum=$(cut -d' ' -f1 "dist/scdr-$VERSION.tar.gz.sha256")
+        {
+          echo "scdr $VERSION."
+          echo
+          # This version's section of CHANGELOG.md, if it has one.
+          awk -v v="$VERSION" '/^## /{on = ($2 == v)} on && !/^## /' CHANGELOG.md
+          echo
+          echo "- \`scdr-$VERSION.tar.gz\` (the AUR source): sha256 \`$sum\`"
+        } >notes.md
+        {
+          echo "## AUR update for $VERSION"
+          echo
+          echo '```'
+          cat aur/scdr/PKGBUILD
+          echo '```'
+        } >>"$GITHUB_STEP_SUMMARY"
+        )
+  - name: release
+    image: ubuntu:24.04
+    root: true
+    commands:
+      - |
+        apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates gh
+      - mkdir -p dist && cp -r "release/dist/scdr-$VERSION.tar.gz" "release/dist/scdr-$VERSION.tar.gz.sha256" dist/
+  # scdr-bin, the prebuilt AUR package (uQ's shared aur-bin workflow, as a script)
+  - name: bin
+    image: archlinux:base-devel
+    root: true
+    env:
+      GITHUB_REPOSITORY: asafelobotomy/scdr
+    commands:
+      - bash deps/uq/packaging/aur-bin/cirrus-bin.sh scdr "$CIRRUS_REF" linux-headers
