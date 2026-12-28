@@ -6,6 +6,7 @@
 - The helpers udev runs for each device (`v4l_id`, `fido_id`, `libinput-device-group`) are left alone. They were demoted with system services and logged, dozens at a time at boot and when something was plugged in: about a third of scdrd's journal.
 - With scx_uQ running, "CPU pressure: background role on/off" is no longer logged: scx_uQ handles background apps itself then, so the line reported a switch that changed nothing.
 - At shutdown scdrd no longer says the login session's unit was "changed by something else" when the unit had simply ended.
+- A malformed message from another program can no longer cut scdr off from D-Bus (zbus 6.9.0, RUSTSEC-2026-0724).
 
 ## 0.10.5 — 2026-12-26
 
