@@ -158,6 +158,11 @@ impl Service {
                     self.restore_unit(&id);
                 }
             }
+            // A short-lived scope that ended first: nothing failed.
+            UnitDone::Failed { id, error } if error.ends_with(crate::units::GONE) => {
+                tracing::debug!("{id}: {error}");
+                self.unit_queue.in_flight.remove(&id);
+            }
             UnitDone::Failed { id, error } => {
                 tracing::warn!("[SCDR-017] {id}: {error}; retrying in {}s", FAILED_BACKOFF.as_secs());
                 self.unit_queue.in_flight.remove(&id);

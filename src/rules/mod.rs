@@ -130,7 +130,9 @@ impl Rule {
         if !pos(&m.name, &|x| x.any(&names)) || !neg(&m.not_name, &|x| x.any(&names)) {
             return false;
         }
-        if !pos(&m.exe, &|x| x.is_match(exe)) || !neg(&m.not_exe, &|x| x.is_match(exe)) {
+        // A look-alike path in a container or a user's own mount namespace
+        // is not the program an `exe` rule names.
+        if !pos(&m.exe, &|x| !p.exe_foreign && x.is_match(exe)) || !neg(&m.not_exe, &|x| x.is_match(exe)) {
             return false;
         }
         if m.uid.as_ref().is_some_and(|u| !u.contains(&p.uid)) {

@@ -180,8 +180,11 @@ impl fmt::Display for Weights {
     }
 }
 
+/// The error [`get`] gives for a unit that ended before it was asked about.
+pub const GONE: &str = "the unit is gone";
+
 pub fn get(id: &UnitId) -> Result<Weights, String> {
-    parse_show(&id.systemctl(&["show", "-p", "CPUWeight", "-p", "IOWeight", "--", &id.unit])?)
+    parse_show(&id.systemctl(&["show", "-p", "LoadState", "-p", "CPUWeight", "-p", "IOWeight", "--", &id.unit])?)
 }
 
 fn parse_show(out: &str) -> Result<Weights, String> {
@@ -190,6 +193,14 @@ fn parse_show(out: &str) -> Result<Weights, String> {
         let Some((key, value)) = line.split_once('=') else {
             continue;
         };
+        // `systemctl show` answers for a unit that is gone too, with every
+        // property at its default: that is not "back at the default".
+        if key == "LoadState" {
+            if value == "not-found" {
+                return Err(GONE.into());
+            }
+            continue;
+        }
         let parsed = match value {
             "" | "[not set]" | "18446744073709551615" => None,
             "idle" => Some(IDLE),
@@ -288,6 +299,9 @@ mod tests {
         assert_eq!(idle, Weights { cpu: Some(IDLE), io: None });
         assert_eq!(idle.to_string(), "CPUWeight=idle IOWeight=default");
         assert!(parse_show("CPUWeight=lots\n").is_err());
+        // A scope that ended: systemctl still answers, with defaults.
+        assert_eq!(parse_show("LoadState=not-found\nCPUWeight=[not set]\nIOWeight=[not set]\n"), Err(GONE.to_owned()));
+        assert!(parse_show("LoadState=loaded\nCPUWeight=400\nIOWeight=[not set]\n").is_ok());
     }
 
     #[test]

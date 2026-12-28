@@ -150,6 +150,7 @@ pub fn synthetic(name: &str) -> ProcInfo {
         start_time: 0,
         comm: name.chars().take(15).collect(),
         exe: Some(format!("/usr/bin/{name}")),
+        exe_foreign: false,
         cmdline: vec![format!("/usr/bin/{name}")],
         cgroup: String::new(),
         uid: u32::MAX,

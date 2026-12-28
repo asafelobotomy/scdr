@@ -9,6 +9,7 @@ fn proc(comm: &str, exe: &str, cgroup: &str) -> ProcInfo {
         start_time: 1,
         comm: comm.into(),
         exe: Some(exe.into()),
+        exe_foreign: false,
         cmdline: vec![exe.into(), "--flag".into()],
         cgroup: cgroup.into(),
         uid: 1000,
@@ -159,4 +160,48 @@ fn warns_about_literal_names_longer_than_comm() {
     let w = c.rules.warnings();
     assert_eq!(w.len(), 1, "{w:?}");
     assert!(w[0].contains("plasma-browser-integration-host") && w[0].contains("rule #1"), "{w:?}");
+}
+
+fn shipped() -> Config {
+    let text = include_str!("../../data/scdr.toml");
+    Config::from_sources(vec![(PathBuf::from("data/scdr.toml"), text.to_owned())]).unwrap()
+}
+
+#[test]
+fn exe_rules_skip_a_look_alike_path() {
+    let c = shipped();
+    let session = "/user.slice/user-1000.slice/session-4.scope";
+    let real = proc("Hyprland", "/usr/bin/Hyprland", session);
+    assert_eq!(c.rules.find(&real).unwrap().profile, "compositor");
+    // The same path inside a container or a user's own mount namespace.
+    let container = "/user.slice/user-1000.slice/user@1000.service/user.slice/libpod-ab12.scope/container";
+    let fake = ProcInfo { exe_foreign: true, cgroup: container.into(), ..real.clone() };
+    assert!(c.rules.find(&fake).is_none());
+    // `not_exe` still reads the path: a rule can keep such a program out.
+    let c = rules("[[rule]]\nprofile = \"a\"\nname = \"Hyprland\"\nnot_exe = \"/usr/*\"\n");
+    assert!(c.rules.find(&fake).is_none());
+}
+
+#[test]
+fn an_agent_apps_test_desktop_is_not_the_desktop() {
+    let c = shipped();
+    let tools = "/user.slice/user-1000.slice/user@1000.service/app.slice/app-com.anthropic.Claude\\x2dtools.slice/app-com.anthropic.Claude-tools-812.scope";
+    for (comm, exe) in [
+        ("Hyprland", "/usr/bin/Hyprland"),
+        ("pipewire", "/usr/bin/pipewire"),
+        ("quickshell", "/usr/bin/quickshell"),
+        ("wf-recorder", "/usr/bin/wf-recorder"),
+    ] {
+        assert!(c.rules.find(&proc(comm, exe, tools)).is_none(), "{comm}");
+    }
+}
+
+#[test]
+fn udevs_helpers_are_not_system_services() {
+    let c = shipped();
+    let udev = "/system.slice/systemd-udevd.service/udev";
+    assert!(c.rules.find(&proc("(spawn)", "/usr/bin/udevadm", udev)).is_none());
+    assert!(c.rules.find(&proc("v4l_id", "/usr/lib/udev/v4l_id", udev)).is_none());
+    let other = proc("cupsd", "/usr/bin/cupsd", "/system.slice/cups.service");
+    assert_eq!(c.rules.find(&other).unwrap().profile, "system-services");
 }
