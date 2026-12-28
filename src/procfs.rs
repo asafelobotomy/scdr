@@ -81,6 +81,11 @@ pub struct ProcInfo {
     pub start_time: u64,
     pub comm: String,
     pub exe: Option<String>,
+    /// The executable sits at a system path (`/usr/…`) but isn't the file
+    /// this system has there: the process runs in a container or a mount
+    /// namespace of its own. `exe` rules don't match it (see [`exe_foreign`]).
+    #[serde(skip)]
+    pub exe_foreign: bool,
     pub cmdline: Vec<String>,
     pub cgroup: String,
     pub uid: u32,
@@ -101,6 +106,7 @@ impl ProcInfo {
                 start_time: stat.start_time,
                 comm: stat.comm,
                 exe: None,
+                exe_foreign: false,
                 cmdline: Vec::new(),
                 cgroup: String::new(),
                 uid: 0,
@@ -108,12 +114,15 @@ impl ProcInfo {
             });
         }
 
+        let mut exe_foreign = false;
         let exe = fs::read_link(format!("/proc/{pid}/exe")).ok().map(|p| {
             let s = p.to_string_lossy().into_owned();
-            match s.strip_suffix(" (deleted)") {
-                Some(stripped) => stripped.to_owned(),
-                None => s,
-            }
+            let (path, deleted) = match s.strip_suffix(" (deleted)") {
+                Some(stripped) => (stripped.to_owned(), true),
+                None => (s, false),
+            };
+            exe_foreign = self::exe_foreign(pid, &path, deleted);
+            path
         });
 
         let cmdline = read_small_bytes(format!("/proc/{pid}/cmdline"))
@@ -142,6 +151,7 @@ impl ProcInfo {
             start_time: stat.start_time,
             comm: stat.comm,
             exe,
+            exe_foreign,
             cmdline,
             cgroup,
             uid,
@@ -168,6 +178,40 @@ impl ProcInfo {
     pub fn cmdline_string(&self) -> String {
         self.cmdline.join(" ")
     }
+}
+
+/// Directories only root can put a program in. Rules that raise priority
+/// match on paths under them for that reason.
+const SYSTEM_DIRS: [&str; 6] = ["/usr/", "/bin/", "/sbin/", "/lib/", "/lib64/", "/opt/"];
+
+/// Whether `pid`'s executable, which its exe link shows at the system path
+/// `path`, is some other file than the one this system has there.
+///
+/// The link is a path as the process's own mount namespace has it, so a
+/// container's `/usr/bin/Hyprland`, or any file a user binds over that path
+/// in a namespace of their own, reads exactly like the real one. The file
+/// itself tells them apart: the real one is the same inode scdrd sees at
+/// that path. A program replaced while it runs (an upgrade: the link ends
+/// in " (deleted)") has no path left to compare with, so it must be on the
+/// same filesystem as the directory, owned by the directory's owner and
+/// writable by nobody else. Paths outside the system directories (an app in
+/// /home, a Flatpak's /app) make no such promise and are never foreign.
+pub fn exe_foreign(pid: u32, path: &str, deleted: bool) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    if !SYSTEM_DIRS.iter().any(|d| path.starts_with(d)) {
+        return false;
+    }
+    // Gone already (or not a live pid at all): nothing left to decide.
+    let Ok(theirs) = fs::metadata(format!("/proc/{pid}/exe")) else {
+        return false;
+    };
+    if !deleted {
+        return !fs::metadata(path).is_ok_and(|ours| (ours.dev(), ours.ino()) == (theirs.dev(), theirs.ino()));
+    }
+    let Some(dir) = Path::new(path).parent().and_then(|d| fs::metadata(d).ok()) else {
+        return true;
+    };
+    dir.dev() != theirs.dev() || dir.uid() != theirs.uid() || theirs.mode() & 0o022 != 0
 }
 
 fn basename(path: &str) -> &str {
@@ -249,6 +293,19 @@ mod tests {
     }
 
     #[test]
+    fn our_own_program_is_not_foreign() {
+        let me = ProcInfo::read(std::process::id()).unwrap();
+        assert!(!me.exe_foreign);
+        // Paths outside the system directories promise nothing, and a pid
+        // that isn't there has nothing to decide.
+        assert!(!exe_foreign(std::process::id(), "/home/me/bin/game", false));
+        assert!(!exe_foreign(0, "/usr/bin/sway", false));
+        // This test binary is not what the system has at /usr/bin/env.
+        assert!(exe_foreign(std::process::id(), "/usr/bin/env", false));
+        assert!(exe_foreign(std::process::id(), "/usr/bin/scdr-not-installed", false));
+    }
+
+    #[test]
     fn names_cover_exe_and_wine_argv0() {
         let info = ProcInfo {
             pid: 1,
@@ -256,6 +313,7 @@ mod tests {
             start_time: 0,
             comm: "wine64-preloade".into(),
             exe: Some("/usr/bin/wine64-preloader".into()),
+            exe_foreign: false,
             cmdline: vec![r"C:\Games\Foo\foo.exe".into()],
             cgroup: String::new(),
             uid: 1000,

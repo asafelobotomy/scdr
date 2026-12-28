@@ -114,8 +114,12 @@ pub fn offline(config: &Config, pid: u32) -> Explain {
         return ex;
     }
 
+    let foreign = info.exe_foreign.then(|| {
+        "its program isn't this system's file at that path (a container or a sandbox), so `exe` rules don't match it".to_owned()
+    });
     let Some(rule) = config.rules.find(&info) else {
         ex.state = "unmatched".into();
+        ex.notes.extend(foreign);
         return ex;
     };
     let profile = &config.profiles[&rule.profile];
@@ -136,6 +140,7 @@ pub fn offline(config: &Config, pid: u32) -> Explain {
         ex.target = current.map(|c| c.with_profile(&profile.profile).to_string());
     }
     ex.notes = notes(&profile.profile);
+    ex.notes.extend(foreign);
     if let Some(kept) = current.map(|c| c.kept_lower(&profile.profile)).filter(|k| !k.is_empty()) {
         ex.notes.push(kept_note(&kept));
     }

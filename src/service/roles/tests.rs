@@ -35,6 +35,7 @@ fn a_registered_game_covers_its_tree() {
         start_time: 9,
         comm: String::new(),
         exe: None,
+        exe_foreign: false,
         cmdline: Vec::new(),
         cgroup: String::new(),
         uid: 1000,

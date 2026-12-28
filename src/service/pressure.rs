@@ -27,14 +27,16 @@ impl Service {
         }
         self.pressure_active = active;
         self.pressure_switched = Some(std::time::Instant::now());
+        // uq damps unfocused apps itself, by contention, not this average:
+        // the switch changes nothing then, and isn't worth a journal line.
+        if self.uq_hints {
+            tracing::debug!("CPU pressure {avg10:.1}%: {} (scx_uq handles background apps)", if active { "high" } else { "calm" });
+            return;
+        }
         tracing::info!(
             "CPU pressure {avg10:.1}%: background role {}",
             if active { "on" } else { "off" }
         );
-        // uq damps unfocused apps itself, by contention, not this average.
-        if self.uq_hints {
-            return;
-        }
         let mut uids: Vec<u32> = self.sessions.values().map(|s| s.uid).collect();
         uids.sort_unstable();
         uids.dedup();

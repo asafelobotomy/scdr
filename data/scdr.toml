@@ -280,6 +280,7 @@ io_weight = 20
 
 [[rule]]
 profile = "audio"
+not_cgroup = "*tools.slice/*"
 exe = [
     "/usr/bin/pipewire", "/usr/bin/pipewire-pulse", "/usr/bin/wireplumber",
     "/usr/bin/jackd", "/usr/bin/pulseaudio",
@@ -288,8 +289,13 @@ exe = [
 # Names are easy to fake (`exec -a kwin_wayland sleep`, or a renamed copy),
 # and these profiles lower nice and shield from the OOM killer, so they
 # match the binary's real path, under /usr where only root can put one.
+# The file must also be this system's own: a container's /usr/bin/Hyprland,
+# or a file bound over that path in a user's own mount namespace, reads the
+# same but is another file, and no `exe` rule matches it. An agent app's
+# tools (scdr's [split]) run test desktops too; those aren't yours either.
 [[rule]]
 profile = "compositor"
+not_cgroup = "*tools.slice/*"
 exe = [
     "/usr/*/kwin_wayland", "/usr/*/kwin_x11", "/usr/*/gnome-shell", "/usr/*/Xwayland",
     "/usr/*/Xorg", "/usr/*/Hyprland", "/usr/*/hyprland", "/usr/*/sway", "/usr/*/niri", "/usr/*/labwc",
@@ -298,6 +304,7 @@ exe = [
 
 [[rule]]
 profile = "desktop"
+not_cgroup = "*tools.slice/*"
 exe = [
     "/usr/*/plasmashell", "/usr/*/krunner", "/usr/*/kded6", "/usr/*/xdg-desktop-portal*",
     "/usr/*/gnome-session-binary", "/usr/*/cosmic-panel", "/usr/*/waybar",
@@ -319,6 +326,7 @@ cmdline = ["*/steamapps/common/*"]
 # other profiles that raise priority.
 [[rule]]
 profile = "capture"
+not_cgroup = "*tools.slice/*"
 exe = [
     "/usr/*/wf-recorder", "/usr/*/gpu-screen-recorder", "/usr/*/wl-screenrec",
     "/usr/*/obs", "/usr/*/kooha",
@@ -397,6 +405,10 @@ name = [
 profile = "session-services"
 cgroup = "/user.slice/*/user@*.service/background.slice/*"
 
+# udev runs a helper or two for every device event (v4l_id, fido_id,
+# libinput-device-group), at boot and whenever something is plugged in:
+# demoted, each one made the device ready a little later.
 [[rule]]
 profile = "system-services"
 cgroup = "/system.slice/*"
+not_cgroup = "/system.slice/systemd-udevd.service*"
