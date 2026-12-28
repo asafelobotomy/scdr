@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## 0.10.6 — 2026-12-28
+
 - **A test desktop in a container is no longer treated as your desktop.** Rules that raise priority match a program by its path under `/usr`, but the path a process shows is the one inside its own container or sandbox. A compositor, sound server or shell started in a Podman container, or by an agent app's tools, got the real one's priority, its protection from the out-of-memory killer and a larger CPU share for its whole unit. An `exe` rule now matches only when the file is this system's own (the same file scdr sees at that path), and the shipped rules for the compositor, sound, the desktop shell and screen recorders skip an agent app's tools. `scdrctl explain` says when this applies. A program replaced by an upgrade while it runs still counts.
 - The helpers udev runs for each device (`v4l_id`, `fido_id`, `libinput-device-group`) are left alone. They were demoted with system services and logged, dozens at a time at boot and when something was plugged in: about a third of scdrd's journal.
 - With scx_uQ running, "CPU pressure: background role on/off" is no longer logged: scx_uQ handles background apps itself then, so the line reported a switch that changed nothing.
