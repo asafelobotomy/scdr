@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A malformed message from another program can no longer cut scdr off from D-Bus (zbus 6.9.0, RUSTSEC-2026-0724).
+
 ## 0.10.5 — 2026-12-26
 
 - The files that build and check scdr are updated. Nothing changes in how it looks or works.
